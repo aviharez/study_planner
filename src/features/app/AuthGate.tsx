@@ -2,18 +2,20 @@
 
 import { useEffect, useMemo, useState } from "react";
 import AuthLanding from "@/features/auth/AuthLanding";
-import OnboardingWizard from "../onboarding/OnboardingWizard";
+import { loadMainData } from "@/features/main/data";
 import {
   ensureActiveSemester,
   upsertProfileTimezone,
 } from "@/features/semester/bootstrap";
 import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
+import OnboardingWizard from "../onboarding/OnboardingWizard";
 
 type ActiveSessionState = {
   userId: string;
   email: string;
   semesterId: string;
   semesterName: string;
+  hasActivePlan: boolean;
 };
 
 // Fungsi murni async: hanya ambil data, TIDAK menyentuh setState
@@ -21,15 +23,28 @@ async function fetchSessionState(
   supabase: ReturnType<typeof createSupabaseBrowserClient>,
 ): Promise<ActiveSessionState | null> {
   if (!supabase) return null;
-  
+
   const isRecovery =
-  window.location.hash.includes("type=recovery") ||
-  new URLSearchParams(window.location.search).get("recovery") === "1";
-    if (isRecovery) return null;
+    window.location.hash.includes("type=recovery") ||
+    new URLSearchParams(window.location.search).get("recovery") === "1";
+  if (isRecovery) return null;
 
   const { data } = await supabase.auth.getUser();
   if (!data.user) return null;
 
+  // 1. Cek apakah user sudah punya rencana aktif yang sudah dikonfirmasi
+  const activeMain = await loadMainData(supabase);
+  if (activeMain) {
+    return {
+      userId: data.user.id,
+      email: data.user.email ?? "-",
+      semesterId: activeMain.semesterId,
+      semesterName: "-",
+      hasActivePlan: true,
+    };
+  }
+
+  // 2. Jika belum punya rencana aktif, siapkan profil & semester untuk onboarding
   const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
   await upsertProfileTimezone(supabase, data.user.id, timezone);
   const semester = await ensureActiveSemester(supabase, data.user.id);
@@ -39,6 +54,7 @@ async function fetchSessionState(
     email: data.user.email ?? "-",
     semesterId: semester?.id ?? "",
     semesterName: semester?.name ?? "-",
+    hasActivePlan: false,
   };
 }
 
@@ -53,6 +69,10 @@ export default function AuthGate() {
     void fetchSessionState(supabase)
       .then((nextState) => {
         if (cancelled) return;
+        if (nextState?.hasActivePlan) {
+          window.location.replace("/hari-ini");
+          return;
+        }
         setSessionState(nextState);
         setHydrated(true);
       })
@@ -69,6 +89,10 @@ export default function AuthGate() {
 
   async function refreshSession() {
     const nextState = await fetchSessionState(supabase);
+    if (nextState?.hasActivePlan) {
+      window.location.replace("/hari-ini");
+      return;
+    }
     setSessionState(nextState);
     setHydrated(true);
   }
@@ -97,7 +121,7 @@ export default function AuthGate() {
   }
 
   return (
-       <OnboardingWizard
+    <OnboardingWizard
       supabase={supabase}
       userId={sessionState.userId}
       semesterId={sessionState.semesterId}

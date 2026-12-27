@@ -24,3 +24,24 @@ export function addDays(date: string, offset: number) {
   value.setUTCDate(value.getUTCDate() + offset);
   return value.toISOString().slice(0, 10);
 }
+
+export function weekStart(date: string) {
+  const value = new Date(`${date}T12:00:00Z`);
+  const day = value.getUTCDay();
+  value.setUTCDate(value.getUTCDate() + (day === 0 ? -6 : 1 - day));
+  return value.toISOString().slice(0, 10);
+}
+
+export function formatMinutesId(minutes: number) {
+  return `${Math.floor(minutes / 60)} jam${minutes % 60 ? ` ${minutes % 60} menit` : ""}`;
+}
+
+export function formatDateId(
+  date: string,
+  timeZone: string,
+  options: Intl.DateTimeFormatOptions = { weekday: "long", day: "numeric", month: "long" },
+) {
+  return new Intl.DateTimeFormat("id-ID", { ...options, timeZone }).format(
+    new Date(`${date}T12:00:00Z`),
+  );
+}

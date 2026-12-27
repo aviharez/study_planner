@@ -1,0 +1,152 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import { startNewSemester as createSemester } from "@/app/actions/lifecycle";
+import type { Course } from "@/domain/course";
+import type { MainData, MainSetup } from "@/features/main/data";
+import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
+import NewSemesterModal from "./components/NewSemesterModal";
+import PreferenceEditor from "./components/PreferenceEditor";
+
+type SemesterHistoryItem = {
+  id: string;
+  name: string;
+  is_active: boolean;
+  setup_payload: unknown;
+};
+
+export default function ProfileView({
+  data,
+  onLogout,
+  onSetupUpdated,
+}: {
+  data: MainData;
+  onLogout: () => void;
+  onSetupUpdated: (nextSetup: MainSetup, nextPlanId?: string) => void;
+}) {
+  const [semesterMessage, setSemesterMessage] = useState("");
+  const [email, setEmail] = useState("");
+  const [history, setHistory] = useState<SemesterHistoryItem[]>([]);
+  const [confirmNew, setConfirmNew] = useState(false);
+  const [reuse, setReuse] = useState(true);
+  const supabase = useMemo(() => createSupabaseBrowserClient(), []);
+
+  useEffect(() => {
+    if (!supabase) return;
+    void supabase.auth.getUser().then(({ data: authData }) => {
+      if (!authData.user) return;
+      setEmail(authData.user.email ?? "");
+      void supabase
+        .from("semesters")
+        .select("id, name, is_active, setup_payload")
+        .eq("user_id", authData.user.id)
+        .order("updated_at", { ascending: false })
+        .then(({ data: semesters }) => setHistory((semesters ?? []) as SemesterHistoryItem[]));
+    });
+  }, [supabase]);
+
+  async function beginSemester() {
+    setConfirmNew(false);
+    const result = await createSemester(reuse);
+    if (result.ok) window.location.replace("/");
+    else setSemesterMessage(result.message);
+  }
+
+  const active = history.find((item) => item.is_active);
+  const inactiveHistory = history.filter((item) => item.id !== active?.id && !item.is_active);
+
+  return (
+    <div className="mx-auto max-w-5xl">
+      <section className="text-center">
+        <p className="text-sm font-semibold text-coral">Profil</p>
+        <p className="mx-auto mt-3 max-w-2xl text-base leading-7 text-ink/65">
+          Kelola akun, semester aktif, preferensi, dan integrasi kalender.
+        </p>
+      </section>
+
+      <section className="mt-10 rounded-[1.75rem] border border-ink/10 bg-white/80 p-6 sm:p-8">
+        <p className="text-sm font-semibold text-moss">Akun</p>
+        <p className="mt-3 text-sm text-ink/60">
+          {email || "Akun tersambung dan data semester tersimpan aman."}
+        </p>
+      </section>
+
+      <section className="mt-6 rounded-[1.75rem] border border-ink/10 bg-white/80 p-6 sm:p-8">
+        <div className="flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
+          <div>
+            <p className="text-sm font-semibold text-moss">Semester Aktif</p>
+            <h2 className="mt-2 text-3xl font-bold tracking-[-0.05em]">{data.setup.semester}</h2>
+            <p className="mt-2 text-sm text-ink/60">
+              {data.setup.courses.length} mata kuliah ·{" "}
+              {data.setup.courses.reduce((sum, course) => sum + course.credits, 0)} SKS
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setConfirmNew(true)}
+            className="min-h-11 rounded-xl bg-moss px-4 text-sm font-semibold text-cream hover:bg-dark_b"
+          >
+            Mulai Semester Baru
+          </button>
+        </div>
+
+        {semesterMessage && (
+          <p className="mt-4 text-sm font-semibold text-ink/70" role="status">
+            {semesterMessage}
+          </p>
+        )}
+
+        {inactiveHistory.length > 0 && (
+          <div className="mt-7 border-t border-ink/10 pt-5">
+            <h3 className="text-sm font-bold">Riwayat Semester</h3>
+            <div className="mt-3 space-y-2">
+              {inactiveHistory.map((item) => {
+                const payload = (item.setup_payload ?? {}) as { courses?: Course[] };
+                const credits =
+                  payload.courses?.reduce((sum, course) => sum + (course.credits ?? 0), 0) ?? 0;
+                return (
+                  <div
+                    key={item.id}
+                    className="flex items-center justify-between rounded-xl bg-cream p-3 text-sm"
+                  >
+                    <span>
+                      <span className="block font-semibold">{item.name}</span>
+                      <span className="text-ink/55">
+                        {payload.courses?.length ?? 0} mata kuliah · {credits} SKS · Riwayat
+                      </span>
+                    </span>
+                    <span className="text-xs text-ink/50">Hanya baca</span>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+      </section>
+
+      <PreferenceEditor data={data} onUpdated={onSetupUpdated} />
+
+      {/* Nanti di 8D-2 (opsional): Google Calendar Integration Card ditaruh di sini */}
+
+      <section className="mt-6 rounded-[1.75rem] border border-ink/10 bg-white/80 p-6 sm:p-8">
+        <p className="text-sm font-semibold text-moss">Pengaturan Akun</p>
+        <h2 className="mt-2 text-2xl font-bold">Keluar dari Planity</h2>
+        <button
+          type="button"
+          onClick={onLogout}
+          className="mt-5 min-h-11 rounded-xl border border-ink/15 px-4 text-sm font-semibold hover:bg-sage/40"
+        >
+          Keluar
+        </button>
+      </section>
+
+      <NewSemesterModal
+        open={confirmNew}
+        reuse={reuse}
+        onReuseChange={setReuse}
+        onConfirm={() => void beginSemester()}
+        onCancel={() => setConfirmNew(false)}
+      />
+    </div>
+  );
+}
