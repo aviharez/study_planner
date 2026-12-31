@@ -59,7 +59,7 @@ export const llmScheduledSlotSchema = z.object({
   courseId: z.string().min(1).max(120),
   studyMethod: z.string().min(1).max(80),
   goal: z.string().min(1).max(360),
-  explanation: z.string().min(1).max(420),
+  explanation: z.string().max(420).optional(),
 });
 
 export const llmScheduleResultSchema = z.object({
@@ -104,7 +104,7 @@ export function validateAndBuildSessions(
     if (
       !isNaturalIndonesian(item.studyMethod) ||
       !isNaturalIndonesian(item.goal) ||
-      !isNaturalIndonesian(item.explanation)
+      (item.explanation && !isNaturalIndonesian(item.explanation))
     ) {
       return { ok: false, reason: `Output LLM mengandung kata bahasa Inggris pada ${item.slotId}: "${item.studyMethod} | ${item.goal}"`, };
     }
@@ -138,7 +138,7 @@ export function validateAndBuildSessions(
       prioritySnapshot: { ...factor.factors, score: factor.score },
       studyMethod: item.studyMethod.trim(),
       studyGoal: item.goal.trim(),
-      explanation: item.explanation.trim(),
+      ...(item.explanation?.trim() ? { explanation: item.explanation.trim() } : {}),
     });
   }
 
@@ -174,7 +174,7 @@ export function validateAndBuildSessions(
 // Pengisi teks otomatis kalau nanti terpaksa jatuh ke fallback deterministik
 export function applyFallbackEnrichments(sessions: StudySession[]): StudySession[] {
   return sessions.map((session) => {
-    const { knowledgeGap, difficulty, urgency } = session.prioritySnapshot;
+    const { knowledgeGap, difficulty } = session.prioritySnapshot;
     const studyMethod =
       knowledgeGap >= 0.7
         ? "Mengingat Aktif"
@@ -185,13 +185,7 @@ export function applyFallbackEnrichments(sessions: StudySession[]): StudySession
       knowledgeGap >= 0.7
         ? `Tinjau materi ${session.courseName}, lalu jelaskan kembali gagasan utamanya tanpa melihat catatan.`
         : `Pelajari satu bagian ${session.courseName} dan tuliskan tiga hal penting yang kamu pahami.`;
-    const explanation =
-      urgency >= 0.5
-        ? `${session.courseName} perlu dijaga ritmenya karena ada agenda akademik yang semakin dekat.`
-        : difficulty >= 0.7
-          ? `${session.courseName} mendapat waktu untuk membantu mengurai materi yang terasa menantang.`
-          : `Sesi ini menjaga pemahaman ${session.courseName} tetap bertumbuh secara bertahap.`;
 
-    return { ...session, studyMethod, studyGoal, explanation };
+    return { ...session, studyMethod, studyGoal };
   });
 }

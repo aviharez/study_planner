@@ -1,5 +1,10 @@
 import { ALLOWED_KRS_FILE_TYPES, MAX_KRS_FILE_SIZE } from "./constants";
-import { deduplicateKrsCandidates, parseKrsText, type KrsParseResult } from "./parser";
+import {
+  deduplicateKrsCandidates,
+  isLikelyKrsDocument,
+  parseKrsText,
+  type KrsParseResult,
+} from "./parser";
 import { loadPdfJs } from "./pdf";
 
 export type ExtractionProgress = {
@@ -20,10 +25,15 @@ export type OcrResult = {
 
 export interface OcrProvider {
   extractText(input: OcrInput, onProgress?: (progress: number) => void): Promise<OcrResult>;
+  extractBatch?(
+    inputs: OcrInput[],
+    onItemResult: (index: number, result: OcrResult) => boolean | void,
+    onProgress?: (progress: number) => void,
+  ): Promise<void>;
 }
 
 export class TesseractOcrProvider implements OcrProvider {
-  async extractText(input: OcrInput, onProgress?: (progress: number) => void): Promise<OcrResult> {
+  private async createConfiguredWorker(onProgress?: (progress: number) => void) {
     const { createWorker, PSM } = await import("tesseract.js");
     let worker;
     try {
@@ -36,15 +46,51 @@ export class TesseractOcrProvider implements OcrProvider {
       });
     }
 
+    await worker.setParameters({
+      tessedit_pageseg_mode: PSM.AUTO,
+      preserve_interword_spaces: "1",
+      user_defined_dpi: "300",
+    });
+    return worker;
+  }
+
+  private async prepareImage(image: OcrInput["image"]) {
+    const nodeBuffer = (globalThis as typeof globalThis & { Buffer?: typeof Buffer }).Buffer;
+    return nodeBuffer && image instanceof Blob
+      ? nodeBuffer.from(await image.arrayBuffer())
+      : image;
+  }
+
+  async extractText(input: OcrInput, onProgress?: (progress: number) => void): Promise<OcrResult> {
+    const worker = await this.createConfiguredWorker(onProgress);
     try {
-      await worker.setParameters({ tessedit_pageseg_mode: PSM.AUTO });
-      const nodeBuffer = (globalThis as typeof globalThis & { Buffer?: typeof Buffer }).Buffer;
-      const image =
-        nodeBuffer && input.image instanceof Blob
-          ? nodeBuffer.from(await input.image.arrayBuffer())
-          : input.image;
+      const image = await this.prepareImage(input.image);
       const result = await worker.recognize(image as Parameters<typeof worker.recognize>[0]);
       return { text: result.data.text, confidence: result.data.confidence / 100 };
+    } finally {
+      await worker.terminate();
+    }
+  }
+
+  async extractBatch(
+    inputs: OcrInput[],
+    onItemResult: (index: number, result: OcrResult) => boolean | void,
+    onProgress?: (progress: number) => void,
+  ): Promise<void> {
+    if (!inputs.length) return;
+    let activeIndex = 0;
+    const worker = await this.createConfiguredWorker((progress) =>
+      onProgress?.((activeIndex + progress) / inputs.length),
+    );
+    try {
+      for (let index = 0; index < inputs.length; index += 1) {
+        activeIndex = index;
+        const image = await this.prepareImage(inputs[index].image);
+        const result = await worker.recognize(image as Parameters<typeof worker.recognize>[0]);
+        const ocrResult = { text: result.data.text, confidence: result.data.confidence / 100 };
+        const shouldStop = onItemResult(index, ocrResult);
+        if (shouldStop) break;
+      }
     } finally {
       await worker.terminate();
     }
@@ -116,6 +162,7 @@ export type KrsExtractionResult = KrsParseResult & {
   pageCount: number;
   rawTextLength: number;
   ocrConfidence?: number;
+  isLikelyKrs: boolean;
 };
 
 export class KrsExtractionService {
@@ -161,6 +208,26 @@ export function imageVariantPlan(width: number, height: number): ImageVariantKin
   return width / height >= 1.3 ? ["whole", "enhanced", "left", "right"] : ["whole", "enhanced"];
 }
 
+function enhanceCanvasContrast(canvas: HTMLCanvasElement) {
+  const context = canvas.getContext("2d", { willReadFrequently: true });
+  if (!context) return canvas;
+
+  const pixels = context.getImageData(0, 0, canvas.width, canvas.height);
+  for (let index = 0; index < pixels.data.length; index += 4) {
+    const gray = Math.round(
+      pixels.data[index] * 0.299 +
+        pixels.data[index + 1] * 0.587 +
+        pixels.data[index + 2] * 0.114,
+    );
+    const contrast = Math.max(0, Math.min(255, Math.round((gray - 128) * 1.35 + 128)));
+    pixels.data[index] = contrast;
+    pixels.data[index + 1] = contrast;
+    pixels.data[index + 2] = contrast;
+  }
+  context.putImageData(pixels, 0, 0);
+  return canvas;
+}
+
 async function preprocessImage(image: ImageVariant): Promise<ImageVariant[]> {
   if (typeof document === "undefined" || typeof createImageBitmap !== "function") return [image];
   let bitmap: ImageBitmap;
@@ -171,41 +238,30 @@ async function preprocessImage(image: ImageVariant): Promise<ImageVariant[]> {
   }
 
   try {
-    const scale = bitmap.width < 1600 ? 2 : 1.35;
-    const base = drawCanvas(bitmap, bitmap.width * scale, bitmap.height * scale);
-    if (!base) return [image];
+    const isLandscape = imageVariantPlan(bitmap.width, bitmap.height).includes("left");
+    const variants: ImageVariant[] = [];
 
-    const context = base.getContext("2d", { willReadFrequently: true });
-    if (!context) return [image, base];
-
-    const pixels = context.getImageData(0, 0, base.width, base.height);
-    for (let index = 0; index < pixels.data.length; index += 4) {
-      const gray = Math.round(
-        pixels.data[index] * 0.299 +
-          pixels.data[index + 1] * 0.587 +
-          pixels.data[index + 2] * 0.114,
-      );
-      const contrast = Math.max(0, Math.min(255, Math.round((gray - 128) * 1.25 + 128)));
-      pixels.data[index] = contrast;
-      pixels.data[index + 1] = contrast;
-      pixels.data[index + 2] = contrast;
-    }
-    context.putImageData(pixels, 0, 0);
-
-    const variants: ImageVariant[] = [image, base];
-    if (imageVariantPlan(bitmap.width, bitmap.height).includes("left")) {
+    if (isLandscape) {
+      // Pada KRS 2 kolom (kiri & kanan), crop per sisi dulu dengan resolusi tajam
       const half = bitmap.width / 2;
-      const cropWidth = half * 1.04;
+      const cropWidth = half * 1.01;
+      const cropScale = Math.min(2.6, Math.max(1.5, 1800 / cropWidth));
       for (const left of [0, bitmap.width - cropWidth]) {
-        const crop = drawCanvas(bitmap, cropWidth * scale, bitmap.height * scale, {
+        const crop = drawCanvas(bitmap, cropWidth * cropScale, bitmap.height * cropScale, {
           left,
           top: 0,
           width: cropWidth,
           height: bitmap.height,
         });
-        if (crop) variants.push(crop);
+        if (crop) variants.push(enhanceCanvasContrast(crop));
       }
     }
+
+    const wholeScale = Math.min(2.4, Math.max(1.35, 2000 / bitmap.width));
+    const enhancedWhole = drawCanvas(bitmap, bitmap.width * wholeScale, bitmap.height * wholeScale);
+    if (enhancedWhole) variants.push(enhanceCanvasContrast(enhancedWhole));
+    variants.push(image);
+
     return variants;
   } finally {
     bitmap.close();
@@ -214,12 +270,15 @@ async function preprocessImage(image: ImageVariant): Promise<ImageVariant[]> {
 
 export type ParsedOcrResult = OcrResult & { parsed: KrsParseResult };
 
+function hasCompleteTotals(parsed: KrsParseResult) {
+  if (!parsed.candidates.length || parsed.conflicts.length > 0) return false;
+  if (parsed.totalCourses === undefined || parsed.totalCredits === undefined) return false;
+  const sumCredits = parsed.candidates.reduce((sum, item) => sum + item.credits, 0);
+  return parsed.totalCourses === parsed.candidates.length && parsed.totalCredits === sumCredits;
+}
+
 function parseQuality(parsed: KrsParseResult) {
-  const expected = parsed.totalCourses !== undefined && parsed.totalCredits !== undefined;
-  const totalsMatch =
-    expected &&
-    parsed.totalCourses === parsed.candidates.length &&
-    parsed.totalCredits === parsed.candidates.reduce((sum, item) => sum + item.credits, 0);
+  const totalsMatch = hasCompleteTotals(parsed);
   return (
     parsed.candidates.length * 10 +
     parsed.confidence * 5 +
@@ -230,17 +289,25 @@ function parseQuality(parsed: KrsParseResult) {
 
 export function mergeOcrResults(results: ParsedOcrResult[]): ParsedOcrResult {
   if (!results.length) throw new Error("OCR belum menghasilkan teks.");
+
+  const sorted = [...results].sort((a, b) => parseQuality(b.parsed) - parseQuality(a.parsed));
+  const best = sorted[0];
+
+  // Jika 1 varian sudah cocok sempurna dengan jumlah matkul & total SKS tercetak, pakai langsung tanpa campur varian lain
+  if (hasCompleteTotals(best.parsed)) {
+    return best;
+  }
+
   const deduplicated = deduplicateKrsCandidates(
-    results.flatMap((result) => result.parsed.candidates),
+    sorted.flatMap((result) => result.parsed.candidates),
   );
-  const firstWithPeriod = results.find((result) => result.parsed.academicPeriod);
-  const totals = results
+  const firstWithPeriod = sorted.find((result) => result.parsed.academicPeriod);
+  const totals = sorted
     .map((result) => result.parsed)
-    .filter((parsed) => parsed.totalCourses !== undefined || parsed.totalCredits !== undefined)
-    .sort((a, b) => parseQuality(b) - parseQuality(a))[0];
+    .filter((parsed) => parsed.totalCourses !== undefined || parsed.totalCredits !== undefined)[0];
 
   const conflicts = [...deduplicated.conflicts];
-  for (const conflict of results.flatMap((result) => result.parsed.conflicts)) {
+  for (const conflict of sorted.flatMap((result) => result.parsed.conflicts)) {
     if (
       !conflicts.some(
         (existing) => existing.identity === conflict.identity && existing.field === conflict.field,
@@ -261,21 +328,17 @@ export function mergeOcrResults(results: ParsedOcrResult[]): ParsedOcrResult {
     candidates: deduplicated.candidates,
     totalCourses: totals?.totalCourses,
     totalCredits: totals?.totalCredits,
-    confidence: Math.max(...results.map((result) => result.parsed.confidence)),
+    confidence: Math.max(...sorted.map((result) => result.parsed.confidence)),
     needsVerification:
       conflicts.length > 0 ||
-      results.some((result) => result.parsed.needsVerification) ||
+      sorted.some((result) => result.parsed.needsVerification) ||
       !completeTotals,
     conflicts,
   };
 
-  const bestText = results.reduce((best, result) =>
-    !best || parseQuality(result.parsed) > parseQuality(best.parsed) ? result : best,
-  ).text;
-
   return {
-    text: bestText,
-    confidence: results.reduce((sum, result) => sum + result.confidence, 0) / results.length,
+    text: best.text,
+    confidence: sorted.reduce((sum, result) => sum + result.confidence, 0) / sorted.length,
     parsed,
   };
 }
@@ -288,12 +351,30 @@ async function recognizeBest(
 ): Promise<ParsedOcrResult> {
   const variants = await preprocessImage(image);
   const results: ParsedOcrResult[] = [];
-  for (let index = 0; index < variants.length; index += 1) {
-    const result = await provider.extractText({ image: variants[index], page }, (progress) =>
-      onProgress((index + progress) / variants.length),
+
+  if (provider.extractBatch) {
+    await provider.extractBatch(
+      variants.map((variant) => ({ image: variant, page })),
+      (_index, result) => {
+        const parsed = parseKrsText(result.text);
+        results.push({ ...result, parsed });
+        if (hasCompleteTotals(parsed) && result.confidence >= 0.7) {
+          return true;
+        }
+      },
+      onProgress,
     );
-    results.push({ ...result, parsed: parseKrsText(result.text) });
+  } else {
+    for (let index = 0; index < variants.length; index += 1) {
+      const result = await provider.extractText({ image: variants[index], page }, (progress) =>
+        onProgress((index + progress) / variants.length),
+      );
+      const parsed = parseKrsText(result.text);
+      results.push({ ...result, parsed });
+      if (hasCompleteTotals(parsed) && result.confidence >= 0.7) break;
+    }
   }
+
   return mergeOcrResults(results);
 }
 
@@ -413,12 +494,19 @@ export async function extractKrsFile(
           needsVerification: candidate.needsVerification || ocrConfidence < 0.8,
         }));
 
+  const isLikelyKrs = isLikelyKrsDocument(rawText, {
+    academicPeriod: parsed.academicPeriod,
+    candidates,
+    totalCourses: parsed.totalCourses,
+    totalCredits: parsed.totalCredits,
+  });
+
   report(onProgress, {
     stage: "done",
     progress: 1,
-    message: candidates.length
+    message: isLikelyKrs
       ? "Dokumen berhasil dibaca"
-      : "Tidak ada baris yang dapat dipastikan",
+      : "Berkas tidak dikenali sebagai KRS",
   });
 
   return {
@@ -430,5 +518,6 @@ export async function extractKrsFile(
     pageCount,
     rawTextLength: rawText.length,
     ocrConfidence,
+    isLikelyKrs,
   };
 }

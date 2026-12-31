@@ -47,7 +47,7 @@ export default function OnboardingShell({
         </header>
     
         {/* Barisan 6 Stepper */}
-        <div className="mt-10 flex gap-2 overflow-x-auto pb-1" aria-label="Langkah persiapan">
+        <div className="mt-10 flex gap-2 overflow-x-auto pb-1" aria-label="">
           {ONBOARDING_STEPS.map((label, index) => (
             <div
               key={label}

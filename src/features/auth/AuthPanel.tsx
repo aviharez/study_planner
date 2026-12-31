@@ -95,7 +95,7 @@ export default function AuthPanel({ onAuthenticated }: { onAuthenticated: () => 
     setBusy(false);
     if (result.error) setMessage(mapAuthError(result.error));
     else if (mode === "daftar")
-      setMessage("Pendaftaran berhasil. Periksa email kamu jika verifikasi diminta.");
+      setMessage("Pendaftaran berhasil. Periksa email untuk konfirmasi.");
     if (!result.error && mode === "masuk") onAuthenticated();
   }
 
@@ -123,10 +123,9 @@ export default function AuthPanel({ onAuthenticated }: { onAuthenticated: () => 
           <LockKeyhole size={19} />
         </div>
         <div>
-          <p className="text-sm font-semibold text-moss">Akun Study Planner</p>
-          <p className="text-xs text-ink/60">
+          <p className="text-s text-moss">
             {supabase
-              ? "Masuk untuk menyimpan data semester dan rencana belajar."
+              ? "Selamat Datang, mari susun jadwal belajar mandiri."
               : "Layanan akun belum dikonfigurasi di lingkungan ini."}
           </p>
         </div>

@@ -8,7 +8,7 @@ self.addEventListener("activate", (event) => {
 
 self.addEventListener("push", (event) => {
   let payload = {
-    title: "Pengingat Belajar Planity",
+    title: "Pengingat Belajar Study Planner",
     body: "Waktunya cek jadwal belajarmu hari ini.",
     url: "/hari-ini",
   };

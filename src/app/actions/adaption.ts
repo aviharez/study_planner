@@ -106,7 +106,7 @@ export async function saveWeeklyEvaluation(input: unknown): Promise<ActionResult
     planActive?: boolean;
     courses?: Array<{ id: string }>;
   };
-  if (!setup.planActive) return { ok: false, message: "Rencana belajar aktif belum tersedia." };
+  if (!setup.planActive) return { ok: false, message: "Jadwal belajar aktif belum tersedia." };
 
   if (
     parsed.data.courseId &&
@@ -137,7 +137,7 @@ export async function persistAdaptedPlan(input: unknown): Promise<ActionResult> 
     .object({ sourcePlanId: z.string().uuid(), plan: adaptationPlanSchema })
     .safeParse(input);
   if (!parsed.success || parsed.data.plan.sourcePlanId !== parsed.data.sourcePlanId) {
-    return { ok: false, message: "Perubahan rencana belum lolos validasi." };
+    return { ok: false, message: "Perubahan jadwal belum lolos validasi." };
   }
 
   const { supabase, user, semester } = await getActiveSemesterContext();
@@ -150,7 +150,7 @@ export async function persistAdaptedPlan(input: unknown): Promise<ActionResult> 
     courses?: Array<{ id: string }>;
     previewAcknowledgedAt?: string | null;
   };
-  if (!setup.planActive) return { ok: false, message: "Rencana belajar aktif belum tersedia." };
+  if (!setup.planActive) return { ok: false, message: "Jadwal belajar aktif belum tersedia." };
 
   const { data: source } = await supabase
     .from("study_plans")
@@ -160,11 +160,11 @@ export async function persistAdaptedPlan(input: unknown): Promise<ActionResult> 
     .eq("semester_id", semester.id)
     .eq("status", "active")
     .maybeSingle();
-  if (!source) return { ok: false, message: "Rencana aktif tidak ditemukan." };
+  if (!source) return { ok: false, message: "Jadwal aktif tidak ditemukan." };
 
   const activeCourseIds = new Set((setup.courses ?? []).map((c) => c.id));
   if (parsed.data.plan.sessions.some((s) => !activeCourseIds.has(s.courseId))) {
-    return { ok: false, message: "Perubahan rencana memuat mata kuliah di luar semester aktif." };
+    return { ok: false, message: "Perubahan jadwal memuat mata kuliah di luar semester aktif." };
   }
 
   const { data: sourceSessions } = await supabase
@@ -197,7 +197,7 @@ export async function persistAdaptedPlan(input: unknown): Promise<ActionResult> 
   });
 
   if (stored.error || !stored.data) {
-    return { ok: false, message: "Perubahan rencana belum berhasil disimpan secara utuh." };
+    return { ok: false, message: "Perubahan jadwal belum berhasil disimpan secara utuh." };
   }
 
   const newPlanId = String(stored.data);
@@ -209,7 +209,7 @@ export async function persistAdaptedPlan(input: unknown): Promise<ActionResult> 
     .eq("user_id", user.id);
 
   revalidatePath("/hari-ini");
-  revalidatePath("/rencana");
+  revalidatePath("/jadwal-belajar");
   revalidatePath("/mata-kuliah");
-  return { ok: true, message: "Rencanamu diperbarui.", remotePlanId: newPlanId };
+  return { ok: true, message: "Jadwalmu diperbarui.", remotePlanId: newPlanId };
 }

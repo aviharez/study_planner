@@ -102,7 +102,7 @@ export default function MainExperience({ view }: { view: MainView }) {
         ...body.plan,
         id: `plan-${today}-evaluasi`,
         sourcePlanId: activeData.remotePlanId,
-        adaptationReason: `Rencana disesuaikan oleh ${sourceLabel} berdasarkan evaluasi mingguanmu.`,
+        adaptationReason: `Jadwal disesuaikan oleh ${sourceLabel} berdasarkan evaluasi mingguanmu.`,
         changeSummary: (body.plan.sessions as typeof currentPlan.sessions)
           .filter((s) => s.date >= today)
           .slice(0, 6)
@@ -139,7 +139,7 @@ export default function MainExperience({ view }: { view: MainView }) {
 
     return {
       ok: true,
-      message: `Rencanamu diperbarui oleh ${sourceLabel} berdasarkan evaluasi mingguan.`,
+      message: `Jadwalmu diperbarui oleh ${sourceLabel} berdasarkan evaluasi mingguan.`,
     };
   }
 

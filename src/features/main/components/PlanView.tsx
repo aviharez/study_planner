@@ -35,13 +35,10 @@ function WeeklyEvaluationForm({
 
   return (
     <section className="mt-10 rounded-[1.5rem] border border-ink/10 bg-sand p-5 sm:p-6">
-      <p className="text-m font-semibold text-coral">Evaluasi minggu ini</p>
-      <p className="mt-2 text-sm leading-6 text-ink/60">
-        Jawabanmu dapat membantu memindahkan beban tanpa membuat minggu depan terasa penuh.
-      </p>
+      <p className="text-m font-semibold text-coral">Evaluasi mingguan</p>
 
       <fieldset className="mt-5">
-        <legend className="text-sm font-semibold">Seberapa berat ritmemu?</legend>
+        <legend className="text-sm font-semibold">Seberapa berat durasi belajarmu?</legend>
         <div className="mt-3 grid grid-cols-5 gap-2">
           {[1, 2, 3, 4, 5].map((value) => (
             <button
@@ -66,7 +63,7 @@ function WeeklyEvaluationForm({
       </fieldset>
 
       <fieldset className="mt-5">
-        <legend className="text-sm font-semibold">Apakah rencana ini terasa realistis?</legend>
+        <legend className="text-sm font-semibold">Apakah jadwal ini terasa realistis?</legend>
         <div className="mt-3 grid gap-2 sm:grid-cols-3">
           {(["Ya", "Sebagian Besar", "Tidak"] as const).map((value) => (
             <button
@@ -87,7 +84,7 @@ function WeeklyEvaluationForm({
       </fieldset>
 
       <label className="mt-5 block text-sm font-semibold" htmlFor="weekly-course">
-        Mata kuliah yang perlu lebih diperhatikan{" "}
+        Adakah mata kuliah yang perlu lebih diperhatikan{" "}
         <span className="font-normal text-ink/50">(opsional)</span>
         <select
           id="weekly-course"
@@ -110,7 +107,7 @@ function WeeklyEvaluationForm({
         disabled={saving}
         className="mt-5 min-h-12 rounded-xl bg-moss px-5 font-semibold text-cream hover:bg-dark_b disabled:cursor-not-allowed disabled:opacity-50"
       >
-        {saving ? "Memperbarui rencana..." : "Perbarui Rencana"}
+        {saving ? "Memperbarui jadwal..." : "Perbarui Jadwal"}
       </button>
 
       {message && (
@@ -149,12 +146,12 @@ export default function PlanView({
   return (
     <PageFrame view="jadwal-belajar" onLogout={onLogout}>
       <header>
-        <p className="text-sm font-semibold text-coral">Rencana belajar</p>
+        <p className="text-sm font-semibold text-coral">Jadwal belajar</p>
         <h1 className="mt-3 max-w-6xl text-3xl font-bold leading-[0.95] tracking-[-0.07em]">
-          Kalender rencana belajar selama 4 minggu ke depan.
+          Kalender jadwal belajar selama 4 minggu ke depan.
         </h1>
         <p className="mt-5 text-base text-ink/60">
-          Rencana ke depan dapat diubah sesuai dengan kondisimu terkini
+          Jadwal belajar ke depan dapat diubah sesuai dengan kondisimu terbaru
         </p>
       </header>
 

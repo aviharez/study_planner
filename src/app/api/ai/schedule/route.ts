@@ -178,13 +178,15 @@ export async function POST(request: Request) {
       };
     }),
     habits: input.habits,
-    upcomingEvents: input.academicEvents.map((e) => ({
-      courseId: e.courseId,
-      type: e.type,
-      title: e.title,
-      date: e.date,
-      importance: e.importance,
-    })),
+    upcomingEvents: input.academicEvents
+      .filter((e) => e.date >= input.today)
+      .map((e) => ({
+        courseId: e.courseId,
+        type: e.type,
+        title: e.title,
+        date: e.date,
+        importance: e.importance,
+      })),
     constraints: {
       weeklyCapacityMinutes: adjustedWeeklyCapacity,
       dailyMaximumMinutes: slotsInfo.policy.dailyMaximumMinutes,

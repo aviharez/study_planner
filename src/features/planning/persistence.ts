@@ -60,7 +60,7 @@ export async function saveGeneratedPlanToDatabase(
   if (stored.error || !stored.data) {
     return {
       ok: false,
-      message: stored.error?.message || "Rencana belajar belum berhasil disimpan ke database.",
+      message: stored.error?.message || "Jadwal belajar belum berhasil disimpan ke database.",
     };
   }
 
@@ -88,7 +88,7 @@ export async function acknowledgeStudyPlan(
     .eq("status", "active");
 
   if (planUpdated.error) {
-    return { ok: false, message: "Konfirmasi rencana belum berhasil disimpan." };
+    return { ok: false, message: "Konfirmasi jadwal belum berhasil disimpan." };
   }
 
   // 2. Catat juga di semesters.setup_payload

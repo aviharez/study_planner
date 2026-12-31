@@ -86,7 +86,7 @@ export function MainLoading({ view }: { view: MainView }) {
       <div className="mx-auto max-w-6xl">
         <MainNavigation view={view} />
         <div className="mt-16 flex items-center gap-3 text-sm font-semibold text-coral">
-          <span className="h-4 w-4 rounded-full border-2 border-coral border-t-transparent soft-pulse" />
+          <span className="h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-coral border-t-transparent" />
           Memuat halaman...
         </div>
       </div>

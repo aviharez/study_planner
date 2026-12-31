@@ -63,8 +63,8 @@ export default function TodayView({ data, onLogout }: { data: MainData; onLogout
         <section className="mt-10 rounded-[1.5rem] border border-ink/10 bg-white/70 p-6">
           <p className="text-lg font-bold">Hari ini lebih longgar.</p>
           <p className="mt-2 text-sm leading-6 text-ink/65">
-            Belum ada sesi terjadwal untuk hari ini. Rencana berikutnya tetap bisa kamu lihat di
-            Rencana.
+            Belum ada sesi terjadwal untuk hari ini. Sesi berikutnya tetap bisa kamu lihat di
+            kalender Jadwal Belajar.
           </p>
         </section>
       )}
@@ -102,8 +102,7 @@ export default function TodayView({ data, onLogout }: { data: MainData; onLogout
           <p className="text-sm font-semibold text-moss">Ritme belajarmu</p>
           <p className="mt-3 text-lg font-bold">{setup.focusDuration} menit per sesi</p>
           <p className="mt-2 text-sm leading-6 text-ink/65">
-            Waktu fokus: {setup.focusPeriods.join(", ")}. Rencana menjaga ruang untuk kegiatan
-            lain.
+            Waktu fokus: {setup.focusPeriods.join(", ")}.
           </p>
         </div>
       </section>

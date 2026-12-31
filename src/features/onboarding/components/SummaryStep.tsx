@@ -110,7 +110,7 @@ export default function SummaryStep({
           onEdit={() => onEdit(3)}
         />
         <SummaryCard
-          title="Durasi Sesi"
+          title="Durasi Fokus"
           className="sm:col-span-2"
           value={`${preferences.focusDuration} menit`}
           onEdit={() => onEdit(3)}
@@ -125,7 +125,7 @@ export default function SummaryStep({
         <div className="rounded-[1.5rem] border border-ink/15 bg-moss p-5 text-cream sm:col-span-4">
           <div className="flex items-start justify-between gap-3">
             <div>
-              <p className="text-sm font-semibold text-sage">Perlu perhatian lebih</p>
+              <p className="text-sm font-semibold text-sage">Mata Kuliah Prioritas</p>
               <ol className="mt-4 space-y-2 text-lg font-semibold">
                 {attention.map((course) => (
                   <li key={course.courseId}>{course.name}</li>
@@ -184,7 +184,7 @@ export default function SummaryStep({
           className="flex min-h-12 shrink-0 items-center justify-center gap-2 rounded-xl bg-white px-5 font-bold text-ink transition hover:bg-cream"
         >
           <Sparkles size={17} />
-          Buat Rencana Belajar
+          Buat Jadwal Belajar
         </button>
       </div>
     </div>

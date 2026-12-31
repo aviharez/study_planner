@@ -32,6 +32,7 @@ type KrsStepProps = {
   supabase: BrowserSupabase;
   semesterId?: string;
   onCompleted: (payload: KrsCompletedPayload) => void;
+  onRejected?: () => void;
 };
 
 const EXTRACTION_STAGES = [
@@ -39,7 +40,7 @@ const EXTRACTION_STAGES = [
   ["Menyiapkan hasil", "Data siap kamu periksa"],
 ] as const;
 
-export default function KrsStep({ supabase, semesterId, onCompleted }: KrsStepProps) {
+export default function KrsStep({ supabase, semesterId, onCompleted, onRejected }: KrsStepProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [selectedFile, setSelectedFile] = useState<SelectedFileInfo | null>(null);
   const [error, setError] = useState("");
@@ -82,6 +83,18 @@ export default function KrsStep({ supabase, semesterId, onCompleted }: KrsStepPr
         },
       });
 
+      if (!extraction.isLikelyKrs) {
+        setStage(0);
+        setSelectedFile(null);
+        onRejected?.();
+        setError(
+          extraction.rawTextLength < 20
+            ? "Berkas belum terbaca sebagai KRS. Harap unggah file KRS yang benar dan jelas."
+            : "File ini sepertinya bukan KRS. Harap unggah file yang benar.",
+        );
+        return;
+      }
+
       const courses: Course[] = extraction.candidates.map((candidate, index) => ({
         id:
           candidate.id ||
@@ -95,11 +108,7 @@ export default function KrsStep({ supabase, semesterId, onCompleted }: KrsStepPr
       const storage = await storeKrsDocument(supabase, file, extraction, semesterId);
       setStage(3);
 
-      if (extraction.candidates.length === 0) {
-        setWarning(
-          "Belum ada baris mata kuliah yang dapat dipastikan. Periksa berkas dan coba unggah ulang dengan gambar yang lebih jelas.",
-        );
-      } else if (storage.warning) {
+      if (storage.warning) {
         setWarning(storage.warning);
       }
 
@@ -125,6 +134,8 @@ export default function KrsStep({ supabase, semesterId, onCompleted }: KrsStepPr
       });
     } catch {
       setStage(0);
+      setSelectedFile(null);
+      onRejected?.();
       setError("KRS belum berhasil dibaca. Coba unggah berkas yang lebih jelas.");
     } finally {
       setProcessing(false);
@@ -170,7 +181,6 @@ export default function KrsStep({ supabase, semesterId, onCompleted }: KrsStepPr
           </div>
 
           <div className="mt-4 flex flex-wrap gap-2 text-xs text-ink/55">
-            <span className="rounded-full bg-sage/60 px-3 py-1.5">Pilih Dokumen</span>
             <span className="rounded-full bg-sage/60 px-3 py-1.5">PDF sampai 10 MB</span>
           </div>
 
@@ -197,7 +207,7 @@ export default function KrsStep({ supabase, semesterId, onCompleted }: KrsStepPr
                     {selectedFile.size
                       ? `${(selectedFile.size / 1024).toFixed(0)} KB`
                       : "Berkas KRS"}{" "}
-                    · hasil baca siap diperiksa
+                    · {processing ? "sedang diproses..." : "hasil baca siap diperiksa"}
                   </p>
                 </div>
                 {!processing && <Check className="ml-auto text-moss" size={18} />}
@@ -229,7 +239,7 @@ export default function KrsStep({ supabase, semesterId, onCompleted }: KrsStepPr
                         {completed ? (
                           <Check size={16} />
                         ) : current ? (
-                          <span className="h-4 w-4 rounded-full border-2 border-coral border-t-transparent soft-pulse" />
+                          <span className="h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-coral border-t-transparent" />
                         ) : (
                           <span className="h-4 w-4 rounded-full border border-ink/20" />
                         )}

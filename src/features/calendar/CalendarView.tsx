@@ -20,12 +20,12 @@ const CATEGORY_LABELS = {
 const CATEGORY_COLORS = {
   class: "border-moss bg-sage text-moss",
   study: "border-coral bg-coral/10 text-coral",
-  assignment: "border-amber-600 bg-amber-50 text-amber-800",
-  quiz: "border-violet-500 bg-violet-50 text-violet-800",
+  assignment: "border-emerald-600 bg-emerald-50 text-emerald-800",
+  quiz: "border-emerald-600 bg-emerald-50 text-emerald-800",
   exam: "border-rose-600 bg-rose-50 text-rose-800",
-  presentation: "border-sky-600 bg-sky-50 text-sky-800",
-  project: "border-indigo-600 bg-indigo-50 text-indigo-800",
-  other: "border-ink/30 bg-sand text-ink",
+  presentation: "border-emerald-600 bg-emerald-50 text-emerald-800",
+  project: "border-emerald-600 bg-emerald-50 text-emerald-800",
+  other: "border-emerald-600 bg-emerald-50 text-emerald-800",
 } as const;
 const MONTH_CATEGORY_LABELS: Record<MonthEventGroup, string> = {
   class: "Kuliah",
@@ -36,7 +36,7 @@ const MONTH_CATEGORY_LABELS: Record<MonthEventGroup, string> = {
 const MONTH_CATEGORY_COLORS: Record<MonthEventGroup, string> = {
   class: "bg-moss",
   study: "bg-coral",
-  agenda: "bg-amber-600",
+  agenda: "bg-emerald-600",
   exam: "bg-rose-600",
 };
 
@@ -200,11 +200,11 @@ export default function CalendarView({
   return (
     <div
       className="rounded-[1.75rem] border border-ink/10 bg-white/75 p-4 sm:p-6"
-      aria-label="Kalender Study Planner"
+      aria-label="Kalender Jadwal Belajar"
     >
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <p className="text-sm font-semibold text-moss">Kalender Study Planner</p>
+          <p className="text-sm font-semibold text-moss">Kalender Jadwal Belajar</p>
           <h2 className="mt-1 text-2xl font-bold capitalize tracking-[-0.04em]">{monthTitle}</h2>
         </div>
         <div className="flex items-center gap-2">
@@ -230,20 +230,10 @@ export default function CalendarView({
       </div>
 
       <div className="mt-5 flex flex-wrap gap-2">
-        {(["class", "study", "assignment", "exam"] as const).map((category) => (
-          <span key={category} className="inline-flex items-center gap-1.5 text-xs text-ink/60">
-            <span
-              className={`h-2.5 w-2.5 rounded-full ${
-                category === "class"
-                  ? "bg-moss"
-                  : category === "study"
-                    ? "bg-coral"
-                    : category === "assignment"
-                      ? "bg-amber-600"
-                      : "bg-rose-600"
-              }`}
-            />
-            {category === "assignment" ? "Agenda" : CATEGORY_LABELS[category]}
+        {(["class", "study", "agenda", "exam"] as const).map((group) => (
+          <span key={group} className="inline-flex items-center gap-1.5 text-xs text-ink/60">
+            <span className={`h-2.5 w-2.5 rounded-full ${MONTH_CATEGORY_COLORS[group]}`} />
+            {MONTH_CATEGORY_LABELS[group]}
           </span>
         ))}
       </div>

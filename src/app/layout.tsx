@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Study Planner — Teman belajar yang adaptif",
+  title: "Study Planner",
   description: "Siapkan prioritas belajar yang adaptif untuk minggu kamu.",
   manifest: "/manifest.webmanifest",
   icons: {

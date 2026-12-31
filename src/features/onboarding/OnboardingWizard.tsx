@@ -148,7 +148,7 @@ export default function OnboardingWizard({
       const data = await response.json();
       if (!response.ok || !data.ok) {
         setGenStatus("idle");
-        alert(data.message || "Gagal menyusun rencana belajar.");
+        alert(data.message || "Gagal menyusun jadwal belajar.");
         return;
       }
 
@@ -195,7 +195,7 @@ export default function OnboardingWizard({
       setGenStatus("ready");
     } catch {
       setGenStatus("idle");
-      alert("Terjadi gangguan koneksi saat menyusun rencana belajar. Coba lagi.");
+      alert("Terjadi gangguan koneksi saat menyusun jadwal belajar. Coba lagi.");
     }
   }
 
@@ -284,6 +284,10 @@ export default function OnboardingWizard({
               krsStoragePath: payload.krsStoragePath,
               krsDocumentId: payload.krsDocumentId,
             });
+          }}
+          onRejected={() => {
+            setCourses([]);
+            setKrsMeta(null);
           }}
         />
       )}

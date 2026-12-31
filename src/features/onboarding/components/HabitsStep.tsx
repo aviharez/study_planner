@@ -93,11 +93,6 @@ export default function HabitsStep({ value, onChange }: HabitsStepProps) {
               </button>
             ))}
           </div>
-          <div className="mt-6 h-2 rounded-full bg-gradient-to-r from-sage via-sand to-coral" />
-          <div className="mt-2 flex justify-between text-xs text-ink/50">
-            <span>Lebih longgar</span>
-            <span>Lebih padat</span>
-          </div>
         </section>
 
         {/* 4. Kebiasaan Menunda */}

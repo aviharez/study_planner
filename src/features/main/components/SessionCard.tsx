@@ -54,9 +54,9 @@ export function PlanPeriodEndedNotice({ data }: { data: MainData }) {
       className="mt-3 rounded-[1.5rem] border border-amber-600/30 bg-amber-50 p-5"
       role="status"
     >
-      <p className="text-sm font-semibold text-amber-800">Periode rencana telah berakhir</p>
+      <p className="text-sm font-semibold text-amber-800">Periode jadwal belajar telah berakhir</p>
       <p className="mt-2 text-sm leading-6 text-amber-900/75">
-        Rencana belajar 4 minggu telah selesai. Buat rencana baru di bagian{" "}
+        Sesi belajar 4 minggu telah selesai. Buat jadwal belajar baru di bagian{" "}
         <a
           href="/profil"
           className="font-semibold text-amber-900 underline decoration-amber-600/40 underline-offset-2"

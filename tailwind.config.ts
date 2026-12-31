@@ -12,6 +12,7 @@ const config: Config = {
         coral: "#D76A4A",
         sand: "#E6D9C7",
         dark_b: "#4E220F",
+        green: "#008000",
       },
       fontFamily: {
         display: ["var(--font-cabinet)", "Arial", "sans-serif"],

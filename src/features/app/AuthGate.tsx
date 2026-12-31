@@ -14,7 +14,6 @@ type ActiveSessionState = {
   userId: string;
   email: string;
   semesterId: string;
-  semesterName: string;
   hasActivePlan: boolean;
 };
 
@@ -39,7 +38,6 @@ async function fetchSessionState(
       userId: data.user.id,
       email: data.user.email ?? "-",
       semesterId: activeMain.semesterId,
-      semesterName: "-",
       hasActivePlan: true,
     };
   }
@@ -53,7 +51,6 @@ async function fetchSessionState(
     userId: data.user.id,
     email: data.user.email ?? "-",
     semesterId: semester?.id ?? "",
-    semesterName: semester?.name ?? "-",
     hasActivePlan: false,
   };
 }
@@ -109,7 +106,7 @@ export default function AuthGate() {
     return (
       <main className="grid min-h-screen place-items-center bg-cream">
         <div
-          className="h-10 w-10 rounded-full border-4 border-moss border-t-transparent soft-pulse"
+          className="h-10 w-10 animate-spin rounded-full border-4 border-moss border-t-transparent"
           aria-label="Memuat Study Planner"
         />
       </main>

@@ -11,15 +11,6 @@ export default function StepHeader({ step }: { step: number }) {
           {ONBOARDING_STEPS[step]}
         </h1>
       </div>
-      <div className="hidden text-right sm:block">
-        <p className="text-xs uppercase tracking-[0.16em] text-ink/45">Langkah persiapan</p>
-        <div className="mt-3 h-1.5 w-36 overflow-hidden rounded-full bg-ink/10">
-          <div
-            className="h-full rounded-full bg-coral transition-all duration-500"
-            style={{ width: `${((step + 1) / 6) * 100}%` }}
-          />
-        </div>
-      </div>
     </div>
   );
 }

@@ -14,24 +14,13 @@ export function PlanGenerating() {
       <div className="grid h-16 w-16 place-items-center rounded-3xl bg-coral text-white">
         <Sparkles size={28} />
       </div>
-      <p className="mt-8 text-sm font-semibold text-coral">
-        Sedang menyusun rencana belajarmu...
-      </p>
-      <h1 className="mt-3 text-4xl font-bold leading-[0.98] tracking-[-0.06em] sm:text-5xl">
-        Menyiapkan jadwal 4 minggu yang terasa mungkin.
+      <h1 className="mt-3 text-3xl font-semibold leading-[0.98] tracking-[-0.06em] sm:text-4xl">
+        Menyiapkan jadwal belajar selama 4 minggu...
       </h1>
       <div className="mt-8 space-y-3 rounded-2xl bg-cream p-5">
-        <p className="flex items-center gap-3 text-sm font-semibold">
-          <Check size={17} className="text-moss" />
-          Menghitung prioritas mata kuliah (SAW)
-        </p>
-        <p className="flex items-center gap-3 text-sm font-semibold">
-          <Check size={17} className="text-moss" />
-          Menyaring slot waktu bebas bentrok
-        </p>
         <p className="flex items-center gap-3 text-sm text-ink/50">
-          <span className="h-4 w-4 rounded-full border-2 border-coral border-t-transparent soft-pulse" />
-          Menyusun rekomendasi sesi belajar via LLM & menyimpan ke akun
+          <span className="h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-coral border-t-transparent" />
+          Menyusun rekomendasi sesi belajar via LLM
         </p>
       </div>
     </div>
@@ -79,8 +68,8 @@ export function PlanReady({
         )}
       </div>
 
-      <h1 className="mt-4 max-w-6xl text-4xl font-bold leading-[0.98] tracking-[-0.06em] sm:text-6xl">
-        Rencana Belajarmu Sudah Siap
+      <h1 className="mt-4 max-w-5xl text-2xl font-bold leading-[0.98] tracking-[-0.06em] sm:text-4xl">
+        Jadwal Belajarmu Sudah Siap
       </h1>
       <p className="mt-6 max-w-xl text-base leading-7 text-ink/65">
         Empat minggu ke depan sudah disiapkan berdasarkan jadwal, kondisi, dan prioritas belajarmu.
@@ -107,7 +96,7 @@ export function PlanReady({
           <p className="mt-2 text-3xl font-bold">{upcoming.length}</p>
         </div>
         <div className="rounded-2xl bg-cream p-5">
-          <p className="text-sm text-ink/60">Waktu terencana</p>
+          <p className="text-sm text-ink/60">Waktu terjadwal</p>
           <p className="mt-2 text-2xl font-bold">
             {Math.floor(totalMinutes / 60)} jam{" "}
             {totalMinutes % 60 ? `${totalMinutes % 60} menit` : ""}
@@ -178,7 +167,7 @@ export function PlanReady({
           disabled={!canAcknowledge}
           className="flex min-h-13 flex-1 items-center justify-center gap-2 rounded-xl bg-moss px-5 py-3 font-semibold text-cream transition hover:bg-dark_b disabled:cursor-not-allowed disabled:opacity-50"
         >
-          {canAcknowledge ? "Gunakan Rencana Belajar" : "Menunggu penyimpanan..."}
+          {canAcknowledge ? "Gunakan Jadwal Belajar" : "Menunggu penyimpanan..."}
           <ArrowRight size={17} />
         </button>
         <button

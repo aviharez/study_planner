@@ -107,7 +107,7 @@ export default function EvaluationStep({
           {/* Kanan: Rating & Agenda */}
           <div className="space-y-5">
             <section className="rounded-[1.5rem] border border-ink/15 bg-white/70 p-5 sm:p-7">
-              <h2 className="text-lg font-bold">Seberapa paham kamu?</h2>
+              <h2 className="text-lg font-bold">Seberapa paham kamu dengan materi mata kuliah ini?</h2>
               <div className="mt-3 flex justify-between text-xs text-ink/50">
                 <span>Sangat tidak paham</span>
                 <span>Sangat paham</span>
@@ -131,7 +131,7 @@ export default function EvaluationStep({
             </section>
 
             <section className="rounded-[1.5rem] border border-ink/15 bg-white/70 p-5 sm:p-7">
-              <h2 className="text-lg font-bold">Menurutmu, seberapa sulit?</h2>
+              <h2 className="text-lg font-bold">Menurutmu, seberapa sulit materi pada mata kuliah ini?</h2>
               <div className="mt-3 flex justify-between text-xs text-ink/50">
                 <span>Sangat mudah</span>
                 <span>Sangat sulit</span>
@@ -156,7 +156,7 @@ export default function EvaluationStep({
 
             <section className="rounded-[1.5rem] border border-ink/15 bg-white/70 p-5 sm:p-7">
               <div className="flex items-start justify-between gap-3">
-                <h2 className="text-lg font-bold">Ada agenda akademik?</h2>
+                <h2 className="text-lg font-bold">Adakah agenda pada mata kuliah ini?</h2>
                 <button
                   type="button"
                   onClick={addEvent}
@@ -245,7 +245,7 @@ export default function EvaluationStep({
 
               {showEventNotice && courseEvents.length === 0 && (
                 <p className="mt-2 text-sm text-ink/50">
-                  Agenda dihapus. Kamu bisa menambahkannya lagi jika perlu.
+                  Agenda dihapus.
                 </p>
               )}
             </section>

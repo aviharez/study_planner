@@ -49,11 +49,7 @@ export default function ScheduleStep({
 
   return (
     <div className="max-w-5xl">
-      <p className="max-w-2xl text-2xl font-semibold leading-tight tracking-[-0.03em] sm:text-3xl">
-        Rancang jadwal <span className="text-coral">yang proporsional</span>, tanpa adanya waktu
-        yang bertabrakan.
-      </p>
-      <p className="mt-4 max-w-xl text-base leading-7 text-ink/65">
+      <p className="max-w-xl text-base leading-7 text-ink/65">
         Jadwal kuliah dan waktu belajar dapat diubah kapan pun.
       </p>
 

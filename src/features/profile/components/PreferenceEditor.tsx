@@ -159,7 +159,7 @@ export default function PreferenceEditor({
     setMessage(
       mode === "new-period"
         ? `Jadwal 4 minggu baru berhasil disusun oleh ${sourceLabel}.`
-        : `Rencana berhasil disesuaikan oleh ${sourceLabel}.`,
+        : `Jadwal berhasil disesuaikan oleh ${sourceLabel}.`,
     );
   }
 
@@ -168,13 +168,10 @@ export default function PreferenceEditor({
       <div className="flex items-start justify-between gap-4">
         <div>
           <p className="text-sm font-semibold text-moss">Preferensi Belajar</p>
-          <h2 className="mt-2 text-3xl font-bold tracking-[-0.05em]">
-            Atur ritme yang cocok untukmu.
+          <h2 className="mt-2 text-3l tracking-[-0.05em]">
+            Preferensi dapat diedit apabila ada perubahan kondisi atau ingin membuat periode jadwal baru dengan mata kuliah yang sama.
           </h2>
         </div>
-        <span className="rounded-full bg-sage/60 px-3 py-1 text-xs font-semibold text-moss">
-          Bisa diubah kapan saja
-        </span>
       </div>
 
       <div className="mt-8 grid gap-8 lg:grid-cols-2">
@@ -350,9 +347,9 @@ export default function PreferenceEditor({
             type="button"
             onClick={() => {
               setChoice(false);
-              setMessage("Rencana saat ini dipertahankan.");
+              setMessage("Jadwal saat ini dipertahankan.");
             }}
-            aria-label="Pertahankan rencana saat ini dan tutup"
+            aria-label="Pertahankan jadwal saat ini dan tutup"
             className="absolute right-4 top-4 grid h-8 w-8 place-items-center rounded-full text-ink/50 transition hover:bg-ink/10 hover:text-ink"
           >
             <X size={16} />

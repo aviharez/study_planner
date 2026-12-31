@@ -4,7 +4,6 @@ import type { PlanningSnapshot, PriorityFactors, PriorityWeights } from "@/domai
 import type { TimeRange } from "@/domain/schedule";
 
 export type PriorityPolicy = Readonly<PriorityWeights> & {
-  academicLoadCap: number;
   urgencyHorizonDays: number;
 };
 
@@ -15,7 +14,6 @@ export const DEFAULT_PRIORITY_POLICY: PriorityPolicy = Object.freeze({
   academicLoad: 0.2217, // C3: Beban SKS (Benefit: x / max)
   difficulty: 0.2583,   // C4: Tingkat Kesulitan (Benefit: x / max)
   urgencyHorizonDays: 30,
-  academicLoadCap: 5,
 });
 
 export type PriorityEvent = {

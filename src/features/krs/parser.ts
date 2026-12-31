@@ -30,10 +30,11 @@ function cleanName(name: string) {
   return name
     .replace(/\u00a0/g, " ")
     .replace(/\s+/g, " ")
-    .replace(/^[.\-:|\[\]]+|[.\-:|\[\]]+$/g, "")
+    .replace(/^[.\-:|\[\]_*•—–]+|[.\-:|\[\]_*•—–]+$/g, "")
     .replace(/^(?:\d{1,3}[.)]\s*)+/, "")
     .replace(/prosessor\b/gi, "prosesor")
-    .replace(/\bll\b/gi, "II")
+    .replace(/\s+(?:ll|Il|lI|11)\s*$/g, " II")
+    .replace(/\s+(?:lll|Ill|lIl|111)\s*$/g, " III")
     .trim();
 }
 
@@ -201,7 +202,61 @@ function parseStructuredRows(text: string) {
   return candidates;
 }
 
-// 5. Deduplikasi & deteksi konflik SKS
+function trailingSeriesToken(name: string) {
+  const match = name
+    .trim()
+    .toLocaleLowerCase("id-ID")
+    .match(/(?:^|\s)(i{1,3}|iv|v|\d+)\s*$/);
+  return match ? match[1] : "";
+}
+
+function ocrCanonical(name: string) {
+  return normalizeCourseName(name)
+    .replace(/[^a-z0-9]/g, "")
+    .replace(/0/g, "o")
+    .replace(/[1l]/g, "i")
+    .replace(/5/g, "s");
+}
+
+function levenshtein(a: string, b: string) {
+  if (a === b) return 0;
+  if (!a.length) return b.length;
+  if (!b.length) return a.length;
+  let prev = Array.from({ length: b.length + 1 }, (_, index) => index);
+  for (let i = 1; i <= a.length; i += 1) {
+    const curr = [i];
+    for (let j = 1; j <= b.length; j += 1) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      curr[j] = Math.min(curr[j - 1] + 1, prev[j] + 1, prev[j - 1] + cost);
+    }
+    prev = curr;
+  }
+  return prev[b.length];
+}
+
+function areNearDuplicateCourses(a: KrsCandidate, b: KrsCandidate) {
+  if (a.credits !== b.credits) return false;
+  const seriesA = trailingSeriesToken(a.name);
+  const seriesB = trailingSeriesToken(b.name);
+  if (seriesA !== seriesB) return false;
+
+  const keyA = ocrCanonical(a.name);
+  const keyB = ocrCanonical(b.name);
+  if (keyA === keyB) return true;
+
+  const minLen = Math.min(keyA.length, keyB.length);
+  if (minLen < 10 || Math.abs(keyA.length - keyB.length) > 2) return false;
+  const maxDist = Math.min(2, Math.floor(minLen * 0.12));
+  return levenshtein(keyA, keyB) <= maxDist;
+}
+
+function nameQualityScore(candidate: KrsCandidate) {
+  const digitNoise = (candidate.name.match(/[a-zA-Z]\d|\d[a-zA-Z]/g) ?? []).length;
+  const words = candidate.name.trim().split(/\s+/).length;
+  return (candidate.confidence ?? 0) * 10 - digitNoise * 3 + Math.min(words, 6) * 0.1;
+}
+
+// 5. Deduplikasi & deteksi konflik SKS (tahan typo OCR ringan)
 export function deduplicateKrsCandidates(candidates: KrsCandidate[]) {
   const byIdentity = new Map<string, KrsCandidate>();
   const creditsByName = new Map<string, Set<number>>();
@@ -211,8 +266,24 @@ export function deduplicateKrsCandidates(candidates: KrsCandidate[]) {
     const canonical = { ...candidate, id: stableCandidateId(name, candidate.credits), name };
     const identity = identityOf(canonical);
     const existing = byIdentity.get(identity);
-    if (!existing || (candidate.confidence ?? 0) > (existing.confidence ?? 0))
-      byIdentity.set(identity, canonical);
+    if (existing) {
+      if (nameQualityScore(canonical) > nameQualityScore(existing)) {
+        byIdentity.set(identity, canonical);
+      }
+    } else {
+      const nearMatchEntry = [...byIdentity.entries()].find(([, item]) =>
+        areNearDuplicateCourses(item, canonical),
+      );
+      if (nearMatchEntry) {
+        const [nearKey, nearExisting] = nearMatchEntry;
+        if (nameQualityScore(canonical) > nameQualityScore(nearExisting)) {
+          byIdentity.delete(nearKey);
+          byIdentity.set(identity, canonical);
+        }
+      } else {
+        byIdentity.set(identity, canonical);
+      }
+    }
     const normalizedName = normalizeCourseName(name);
     const credits = creditsByName.get(normalizedName) ?? new Set<number>();
     credits.add(candidate.credits);
@@ -292,4 +363,36 @@ export function parseKrsText(rawText: string): KrsParseResult {
     needsVerification: deduplicated.conflicts.length > 0 || confidence < 0.8 || !completeTotals,
     conflicts: deduplicated.conflicts,
   };
+}
+
+const KRS_SIGNAL_PATTERNS = [
+  /\b(?:krs|kartu\s+rencana\s+studi|rencana\s+studi)\b/i,
+  /\bmata\s*kuliah\b/i,
+  /\bsks\b/i,
+  /\b(?:nim|program\s+studi|prodi|dosen\s+wali|pembimbing\s+akademik|persetujuan)\b/i,
+  /\b(?:semester|tahun\s+akademik|kode\s+mk|kode\s+matkul)\b/i,
+  /\b(?:approved|disetujui|mengulang)\b/i,
+];
+
+// 7. Deteksi apakah dokumen benar-benar menyerupai KRS (bukan file acak seperti struk/tugas/foto)
+export function isLikelyKrsDocument(
+  rawText: string,
+  parsed: Pick<KrsParseResult, "academicPeriod" | "candidates" | "totalCourses" | "totalCredits">,
+): boolean {
+  if (parsed.candidates.length === 0) return false;
+
+  const normalized = rawText.replace(/\s+/g, " ").trim();
+  const keywordHits = KRS_SIGNAL_PATTERNS.filter((pattern) => pattern.test(normalized)).length;
+  const hasMetadata = Boolean(
+    parsed.academicPeriod ||
+      parsed.totalCourses !== undefined ||
+      parsed.totalCredits !== undefined,
+  );
+
+  if (keywordHits >= 1 || hasMetadata) return true;
+
+  // Fallback untuk screenshot tabel KRS yang terpotong tanpa header:
+  // minimal 2 matkul terdeteksi disertai kode mata kuliah alfanumerik (mis. IF101 / TIF-201)
+  const courseCodeHits = (normalized.match(/\b[A-Z]{2,6}[-_/]?\d{2,5}[A-Z0-9]*\b/g) ?? []).length;
+  return parsed.candidates.length >= 2 && courseCodeHits >= 2;
 }

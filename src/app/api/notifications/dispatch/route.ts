@@ -164,7 +164,7 @@ export async function GET(request: Request) {
             dedupeKey: `agenda:${event.id}:${event.date}:h${daysLeft}`,
             title: `${daysLeft === 0 ? "Agenda hari ini" : "Agenda besok"}${courseName ? `: ${courseName}` : ""}`,
             body: `${event.type}${event.title ? ` · ${event.title}` : ""} (${event.date})`,
-            url: "/rencana",
+            url: "/jadwal-belajar",
           });
         }
       }

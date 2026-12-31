@@ -96,7 +96,7 @@ export function studySessionEvents(sessions: StudySession[]): PlanifyCalendarEve
     courseId: session.courseId,
     courseName: session.courseName,
     editable: true,
-    details: [session.studyMethod, session.studyGoal, session.explanation]
+    details: [session.studyMethod, session.studyGoal]
       .filter(Boolean)
       .join("\n\n") || undefined,
   }));

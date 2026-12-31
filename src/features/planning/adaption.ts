@@ -278,8 +278,8 @@ export function adaptStudyPlan(input: AdaptationInput): AdaptationResult {
   }
 
   const reason = changes.length
-    ? `Rencana diperbarui untuk menampung ${changes.length} sesi yang perlu mendapat ruang.`
-    : "Rencana dipertahankan karena belum ada perubahan yang perlu dilakukan.";
+    ? `Jadwal diperbarui untuk menampung ${changes.length} sesi yang perlu mendapat ruang.`
+    : "Jadwal dipertahankan karena belum ada perubahan yang perlu dilakukan.";
 
   const plan: StudyPlan = {
     ...input.plan,

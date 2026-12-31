@@ -1,7 +1,7 @@
 "use client";
 
 import { ChevronRight } from "lucide-react";
-import { addDays, dateInTimeZone, formatDateId, formatMinutesId, weekStart } from "@/lib/date";
+import { dateInTimeZone, formatDateId } from "@/lib/date";
 import type { MainData } from "../data";
 import { PageFrame } from "./PageFrame";
 import { priorityLabel } from "./SessionCard";
@@ -10,8 +10,6 @@ export default function CoursesView({ data, onLogout }: { data: MainData; onLogo
   const { setup } = data;
   const plan = setup.studyPlan;
   const today = dateInTimeZone(new Date(), setup.timezone);
-  const startOfWeek = weekStart(today);
-  const endOfWeek = addDays(startOfWeek, 6);
 
   const factors = new Map(
     plan.prioritySnapshot.courseFactors.map((factor) => [factor.courseId, factor]),
@@ -22,19 +20,13 @@ export default function CoursesView({ data, onLogout }: { data: MainData; onLogo
       <header>
         <p className="text-sm font-semibold text-coral">Mata kuliah</p>
         <p className="mt-5 text-base text-ink/60">
-          Berikut adalah prioritas dari masing-masing mata kuliah dan ritme pada minggu ini.
+          Berikut adalah prioritas dari masing-masing mata kuliah.
         </p>
       </header>
 
       <div className="mt-10 space-y-3">
         {setup.courses.map((course) => {
           const factor = factors.get(course.id);
-          const sessions = plan.sessions.filter(
-            (session) =>
-              session.courseId === course.id &&
-              session.date >= startOfWeek &&
-              session.date <= endOfWeek,
-          );
           const event = setup.academicEvents
             .filter((item) => item.courseId === course.id && item.date >= today)
             .sort((a, b) => a.date.localeCompare(b.date))[0];
@@ -60,7 +52,7 @@ export default function CoursesView({ data, onLogout }: { data: MainData; onLogo
                 />
               </summary>
 
-              <div className="mt-5 grid gap-3 border-t border-ink/10 pt-5 sm:grid-cols-3">
+              <div className="mt-5 grid gap-3 border-t border-ink/10 pt-5 sm:grid-cols-2">
                 <div>
                   <p className="text-xs font-semibold text-ink/50">Pemahaman</p>
                   <p className="mt-1 font-bold">{evaluation?.understanding ?? "—"} dari 5</p>
@@ -68,13 +60,6 @@ export default function CoursesView({ data, onLogout }: { data: MainData; onLogo
                 <div>
                   <p className="text-xs font-semibold text-ink/50">Kesulitan</p>
                   <p className="mt-1 font-bold">{evaluation?.difficulty ?? "—"} dari 5</p>
-                </div>
-                <div>
-                  <p className="text-xs font-semibold text-ink/50">Minggu ini</p>
-                  <p className="mt-1 font-bold">
-                    {sessions.length} sesi ·{" "}
-                    {formatMinutesId(sessions.reduce((sum, item) => sum + item.duration, 0))}
-                  </p>
                 </div>
               </div>
 

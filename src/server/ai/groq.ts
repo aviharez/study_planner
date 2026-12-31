@@ -18,13 +18,12 @@ const RESPONSE_SCHEMA = {
       items: {
         type: "object",
         additionalProperties: false,
-        required: ["slotId", "courseId", "studyMethod", "goal", "explanation"],
+        required: ["slotId", "courseId", "studyMethod", "goal"],
         properties: {
           slotId: { type: "string" },
           courseId: { type: "string" },
           studyMethod: { type: "string" },
           goal: { type: "string" },
-          explanation: { type: "string" },
         },
       },
     },
@@ -64,7 +63,8 @@ export class GroqAiProvider {
             "3. BATAS KERAS PER MINGGU: Untuk SETIAP minggu (week 1, 2, 3, dan 4 masing-masing secara terpisah), jumlah slotId yang kamu pilih TIDAK BOLEH melebihi maxSessionsPerWeek, dan total menit per tanggal tidak boleh melebihi dailyMaximumMinutes.\n" +
             "4. Jika maxSessionsPerWeek >= jumlah courses, wajib sertakan SEMUA mata kuliah minimal 1 sesi per minggu. Jika maxSessionsPerWeek < jumlah courses, JANGAN melanggar maxSessionsPerWeek — cukup rotasikan mata kuliah antar minggu (Minggu 1, 2, 3, 4) agar selama 4 minggu semua mata kuliah tetap kebagian belajar, dengan porsi lebih banyak pada mata kuliah ber-priorityScore tinggi atau yang memiliki upcomingEvents terdekat.\n" +
             "5. SEBARKAN sesi secara merata ke seluruh hari berbeda yang ada di availableSlots (jangan menumpuk di 1-2 hari awal minggu saja), utamakan slot yang period-nya cocok dengan focusPeriods, dan perhatikan activityDensity serta procrastination dalam mengatur kepadatan ritme.\n" +
-            "6. Tulis studyMethod, goal, dan explanation sepenuhnya dalam Bahasa Indonesia yang alami. DILARANG memakai kata bahasa Inggris (seperti review, practice, active recall, study, learn, session, goal, method, and, or, the, with, for). Gunakan padanan Indonesia seperti 'Mengingat Aktif', 'Latihan Soal', 'Tinjau Ulang', 'Membuat Ringkasan'.",
+            "6. Tulis studyMethod dan goal sepenuhnya dalam Bahasa Indonesia yang alami. DILARANG memakai kata bahasa Inggris (seperti review, practice, active recall, study, learn, session, goal, method, and, or, the, with, for). Gunakan padanan Indonesia seperti 'Mengingat Aktif', 'Latihan Soal', 'Tinjau Ulang', 'Membuat Ringkasan'.\n" +
+            "7. ATURAN TUJUAN (goal): Buat goal yang bersifat GLOBAL/UMUM, netral, dan aplikatif sesuai metode belajarnya (contoh: 'Mengulang catatan pertemuan terakhir dan merangkum poin intinya' atau 'Mengerjakan latihan soal mandiri untuk menguji pemahaman materi'). DILARANG mengarang topik, bab, atau submateri spesifik dari nama mata kuliah. Hanya boleh menyebut agenda dari upcomingEvents jika tanggal sesi (date pada slotId) berada pada atau sebelum tanggal agenda tersebut (date <= event.date); jika agenda sudah lewat untuk tanggal sesi itu, JANGAN disebut.",
         },
         {
           role: "user",
