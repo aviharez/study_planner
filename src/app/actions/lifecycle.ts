@@ -25,6 +25,17 @@ const preferencesPayloadSchema = z.object({
   focusDuration: z.number().int().min(15).max(180),
   activityDensity: z.enum(ACTIVITY_DENSITIES),
   procrastination: z.enum(PROCRASTINATION_LEVELS),
+  academicEvents: z.array(
+    z.object({
+      id: z.string(),
+      courseId: z.string(),
+      type: z.enum(["Tugas", "Kuis", "UTS", "UAS", "Presentasi", "Proyek", "Lainnya"]),
+      title: z.string(),
+      date: z.string(),
+      importance: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(5)]),
+      notes: z.string(),
+    }),
+  ).optional(),
 });
 
 export async function savePreferences(input: unknown) {

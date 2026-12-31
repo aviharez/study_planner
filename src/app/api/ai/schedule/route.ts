@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import type { StudyPlan } from "@/domain/planning";
+import type { StudyPlan, StudySession } from "@/domain/planning";
 import {
   applyFallbackEnrichments,
   validateAndBuildSessions,
@@ -13,21 +13,25 @@ import { GroqAiProvider } from "@/server/ai/groq";
 
 const requestSchema = z.object({
   today: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-  courses: z.array(
-    z.object({
-      id: z.string().min(1),
-      name: z.string().min(1),
-      credits: z.number().int().min(1).max(12),
-    }),
-  ).min(1),
-  availability: z.array(
-    z.object({
-      id: z.string(),
-      day: z.string(),
-      start: z.string(),
-      end: z.string(),
-    }),
-  ).min(1),
+  courses: z
+    .array(
+      z.object({
+        id: z.string().min(1),
+        name: z.string().min(1),
+        credits: z.number().int().min(1).max(12),
+      }),
+    )
+    .min(1),
+  availability: z
+    .array(
+      z.object({
+        id: z.string(),
+        day: z.string(),
+        start: z.string(),
+        end: z.string(),
+      }),
+    )
+    .min(1),
   classSchedules: z.record(
     z.string(),
     z.array(
@@ -69,6 +73,9 @@ const requestSchema = z.object({
       notes: z.string(),
     }),
   ),
+  preservedSessions: z.array(z.record(z.string(),z.unknown())).optional(),
+  capacityMultiplier: z.number().min(0.5).max(1.25).optional(),
+  adaptationNote: z.string().max(500).optional(),
 });
 
 export async function POST(request: Request) {
@@ -87,6 +94,8 @@ export async function POST(request: Request) {
   }
 
   const input = parsed.data;
+  const preserved = (input.preservedSessions ?? []) as StudySession[];
+
   const snapshot = buildPlanningSnapshot(
     {
       courses: input.courses,
@@ -97,6 +106,7 @@ export async function POST(request: Request) {
     { today: input.today },
   );
 
+  // 1. Siapkan slot valid & cadangan deterministik dengan preservedSessions
   const slotsInfo = buildValidStudySlots({
     availability: input.availability,
     classSchedules: input.classSchedules,
@@ -104,9 +114,14 @@ export async function POST(request: Request) {
     activityDensity: input.habits.activityDensity,
     procrastination: input.habits.procrastination,
     today: input.today,
+    preservedSessions: preserved,
   });
 
-  // Susun cadangan deterministik sebagai baseline & fallback
+  // 2. Hitung kapasitas dengan capacityMultiplier (misal 0.8 jika evaluasi terasa berat)
+  const adjustedWeeklyCapacity = Math.floor(
+    slotsInfo.capacity.weeklyCapacityMinutes * (input.capacityMultiplier ?? 1),
+  );
+
   const fallbackRaw = generateStudyPlan({
     courses: input.courses,
     availability: input.availability,
@@ -118,13 +133,19 @@ export async function POST(request: Request) {
     academicEvents: input.academicEvents,
     snapshot,
     today: input.today,
+    preservedSessions: preserved,
   });
+
+  const enrichedFallback = applyFallbackEnrichments(fallbackRaw.sessions);
   const fallbackPlan: StudyPlan = {
     ...fallbackRaw,
-    sessions: applyFallbackEnrichments(fallbackRaw.sessions),
+    weeklyCapacityMinutes: adjustedWeeklyCapacity,
+    sessions: fallbackRaw.sessions.map((session, index) =>
+      session.studyMethod ? session : enrichedFallback[index],
+    ),
   };
 
-  if (slotsInfo.slots.length === 0 || slotsInfo.capacity.weeklyCapacityMinutes < 15) {
+  if (slotsInfo.slots.length === 0 || adjustedWeeklyCapacity < 15) {
     return NextResponse.json({
       ok: true,
       source: "fallback" as const,
@@ -134,11 +155,14 @@ export async function POST(request: Request) {
     });
   }
 
-  const sampleDuration = slotsInfo.slots[0]?.duration || input.habits.focusDuration;
-  const maxSessionsPerWeek = Math.max(
-    1,
-    Math.floor(slotsInfo.capacity.weeklyCapacityMinutes / sampleDuration),
-  );
+  // 3. Susun input untuk Groq LLM
+    const avgDuration =
+    slotsInfo.slots.length > 0
+      ? Math.round(
+          slotsInfo.slots.reduce((sum, s) => sum + s.duration, 0) / slotsInfo.slots.length,
+        )
+      : input.habits.focusDuration;
+  const maxSessionsPerWeek = Math.max(1, Math.floor(adjustedWeeklyCapacity / avgDuration));
 
   const llmInput: LlmScheduleInput = {
     courses: snapshot.courseFactors.map((factor) => {
@@ -162,11 +186,12 @@ export async function POST(request: Request) {
       importance: e.importance,
     })),
     constraints: {
-      weeklyCapacityMinutes: slotsInfo.capacity.weeklyCapacityMinutes,
+      weeklyCapacityMinutes: adjustedWeeklyCapacity,
       dailyMaximumMinutes: slotsInfo.policy.dailyMaximumMinutes,
       maxSessionsPerWeek,
     },
     availableSlots: slotsInfo.slots,
+    ...(input.adaptationNote ? { adaptationNote: input.adaptationNote } : {}),
   };
 
   try {
@@ -184,9 +209,13 @@ export async function POST(request: Request) {
       });
     }
 
+    // 4. Gabungkan sesi lama (preserved) + sesi baru dari LLM
     const llmPlan: StudyPlan = {
       ...fallbackPlan,
-      sessions: validated.sessions,
+      weeklyCapacityMinutes: adjustedWeeklyCapacity,
+      sessions: [...preserved, ...validated.sessions].sort((a, b) =>
+        `${a.date}T${a.startTime}`.localeCompare(`${b.date}T${b.startTime}`),
+      ),
     };
 
     return NextResponse.json({

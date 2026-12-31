@@ -1,94 +1,72 @@
-import type { createSupabaseBrowserClient } from "@/lib/supabase/browser";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-export type BrowserSupabase = NonNullable<ReturnType<typeof createSupabaseBrowserClient>>;
+export type ActiveSemesterRow = {
+  id: string;
+  setup_payload: unknown;
+  started_at?: string | null;
+};
 
-// Sumber referensi: src/features/semester/lifecycle.ts (baris 4-26)
-const SEMESTER_NAME = /^(Ganjil|Genap)\s+(\d{4})\/(\d{4})$/;
+// Mencegah request ganda saat React StrictMode / event login berjalan bersamaan
+const inflightByUser = new Map<string, Promise<ActiveSemesterRow | null>>();
 
-function nextFromName(name: string) {
-  const match = SEMESTER_NAME.exec(name);
-  if (!match) return null;
-  const start = Number(match[2]);
-  const end = Number(match[3]);
-  return match[1] === "Ganjil" ? `Genap ${start}/${end}` : `Ganjil ${start + 1}/${end + 1}`;
-}
-
-export function nextSemesterName(
-  previousName?: string,
-  existingNames: Iterable<string> = [],
-  fallbackYear = new Date().getFullYear(),
-) {
-  const names = new Set(existingNames);
-  let candidate = nextFromName(previousName ?? "") ?? `Ganjil ${fallbackYear}/${fallbackYear + 1}`;
-  while (names.has(candidate)) {
-    candidate = nextFromName(candidate) ?? `Ganjil ${fallbackYear + 1}/${fallbackYear + 2}`;
-  }
-  return candidate;
-}
-
-// 1) Sumber referensi: src/features/onboarding/persistence.ts (baris 121-132)
 export async function upsertProfileTimezone(
-  supabase: BrowserSupabase,
+  supabase: SupabaseClient,
   userId: string,
   timezone: string,
 ) {
-  const { error } = await supabase.from("profiles").upsert({
+  await supabase.from("profiles").upsert({
     id: userId,
     timezone,
     updated_at: new Date().toISOString(),
   });
-
-  if (error) {
-    console.error("Gagal menyimpan profil:", error.message);
-  }
 }
 
-// 2) Sumber referensi: src/features/onboarding/persistence.ts (baris 12-52)
 export async function ensureActiveSemester(
-  supabase: BrowserSupabase,
+  supabase: SupabaseClient,
   userId: string,
-) {
-  // Cek apakah sudah ada semester aktif
-  const { data: active } = await supabase
-    .from("semesters")
-    .select("id, name, setup_payload, started_at")
-    .eq("user_id", userId)
-    .eq("is_active", true)
-    .order("updated_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
+): Promise<ActiveSemesterRow | null> {
+  const running = inflightByUser.get(userId);
+  if (running) return running;
 
-  if (active?.id) return active;
+  const task = (async (): Promise<ActiveSemesterRow | null> => {
+    // 1. Cek apakah sudah ada semester aktif
+    const { data: existing } = await supabase
+      .from("semesters")
+      .select("id, setup_payload, started_at")
+      .eq("user_id", userId)
+      .eq("is_active", true)
+      .order("updated_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
 
-  // Ambil daftar nama semester yang sudah ada agar tidak bentrok constraint unique(user_id, name)
-  const { data: existing } = await supabase
-    .from("semesters")
-    .select("name")
-    .eq("user_id", userId);
+    if (existing?.id) return existing;
 
-  const name = nextSemesterName(
-    undefined,
-    (existing ?? []).map((row) => row.name),
-    new Date().getFullYear(),
-  );
+    // 2. Jika belum ada, panggil RPC ensure_active_semester (aman dari race condition)
+    const year = new Date().getFullYear();
+    const defaultName = `Ganjil ${year}/${year + 1}`;
+    const rpc = await supabase.rpc("ensure_active_semester", {
+      p_name: defaultName,
+      p_setup_payload: {},
+    });
 
-  // PILIHAN A: Pakai ini JIKA kamu SUDAH menjalankan SQL RPC `start_new_semester` di Supabase
-  const created = await supabase.rpc("start_new_semester", {
-    p_name: name,
-    p_setup_payload: {},
-  });
-  if (created.error || !created.data) return null;
+    if (rpc.error || !rpc.data) return null;
 
-  const { data: createdSemester } = await supabase
-    .from("semesters")
-    .select("id, name, setup_payload, started_at")
-    .eq("id", created.data)
-    .eq("user_id", userId)
-    .eq("is_active", true)
-    .maybeSingle();
+    const { data: created } = await supabase
+      .from("semesters")
+      .select("id, setup_payload, started_at")
+      .eq("id", String(rpc.data))
+      .eq("user_id", userId)
+      .maybeSingle();
 
-  return createdSemester;
+    return created ?? { id: String(rpc.data), setup_payload: {}, started_at: null };
+  })();
+
+  inflightByUser.set(userId, task);
+  try {
+    return await task;
+  } finally {
+    inflightByUser.delete(userId);
+  }
 }
 
 export async function updateSemesterSetupPayload(
@@ -111,7 +89,7 @@ export async function updateSemesterSetupPayload(
     ...patch,
   };
 
-  const { error } = await supabase
+  await supabase
     .from("semesters")
     .update({
       setup_payload: merged,
@@ -119,8 +97,4 @@ export async function updateSemesterSetupPayload(
     })
     .eq("id", semesterId)
     .eq("user_id", userId);
-
-  if (error) {
-    throw error;
-  }
 }

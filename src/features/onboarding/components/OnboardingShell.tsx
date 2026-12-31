@@ -29,9 +29,9 @@ export default function OnboardingShell({
         <header className="flex items-center justify-between gap-5">
           <a href="/" className="flex items-center gap-2 text-lg font-bold tracking-[-0.04em]">
             <span className="grid h-9 w-9 place-items-center rounded-xl text-cream">
-              <img src="/Logo-planity.png" alt="planity" className="h-15 w-20 object-contain" />
+              <img src="/Logo-study-planner.png" alt="Study Planner" className="h-15 w-20 object-contain" />
             </span>
-            Planity
+            Study Planner
           </a>
 
           <div className="flex items-center gap-3">

@@ -164,26 +164,6 @@ export default function PlanView({
         <CalendarView events={events} initialDate={range.start} range={range} />
       </div>
 
-      {plan.changeSummary && plan.changeSummary.length > 0 && (
-        <aside
-          className="mt-10 rounded-[1.5rem] border border-coral/30 bg-coral/10 p-5"
-          role="status"
-        >
-          <p className="text-sm font-semibold text-coral">Rencanamu Diperbarui</p>
-          <p className="mt-2 text-sm leading-6 text-ink/70">{plan.adaptationReason}</p>
-          <ul className="mt-4 space-y-2 text-sm leading-6 text-ink/75">
-            {plan.changeSummary.map((change) => (
-              <li
-                key={change.sessionKey}
-                className="border-t border-coral/15 pt-2 first:border-0 first:pt-0"
-              >
-                <span className="font-semibold">{change.courseName}</span> · {change.reason}
-              </li>
-            ))}
-          </ul>
-        </aside>
-      )}
-
       <WeeklyEvaluationForm data={data} onSubmit={onAdapt} />
     </PageFrame>
   );

@@ -148,16 +148,9 @@ function sortSessions(sessions: StudySession[]) {
 
 export function adaptStudyPlan(input: AdaptationInput): AdaptationResult {
   const evaluation = input.evaluation ? weeklyEvaluationSchema.parse(input.evaluation) : undefined;
-  const adaptationByCourse = calculateAdaptationSignals(
-    input.plan,
-    input.data.courses,
-    input.today,
-    evaluation,
-  );
   const snapshot = buildPlanningSnapshot(input.data, {
     today: input.today,
     reason: "adaptation",
-    adaptationByCourse,
   });
 
   const remainingMinutes = remainingByCourse(input.plan, input.today, evaluation);

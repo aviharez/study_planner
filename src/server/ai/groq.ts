@@ -61,9 +61,9 @@ export class GroqAiProvider {
             "ATURAN WAJIB:\n" +
             "1. Pilih HANYA slotId dari daftar availableSlots dan courseId dari daftar courses.\n" +
             "2. Setiap slotId hanya boleh dipakai maksimal SATU kali (tidak boleh dobel).\n" +
-            "3. Patuhi batas maksimal sesi per minggu (maxSessionsPerWeek) dan batas menit harian (dailyMaximumMinutes).\n" +
-            "4. Pastikan setiap mata kuliah tetap kebagian jadwal yang adil tiap minggu, namun beri porsi lebih pada mata kuliah dengan priorityScore tinggi atau yang memiliki upcomingEvents terdekat.\n" +
-            "5. Utamakan slot yang period-nya sesuai dengan focusPeriods mahasiswa.\n" +
+            "3. BATAS KERAS PER MINGGU: Untuk SETIAP minggu (week 1, 2, 3, dan 4 masing-masing secara terpisah), jumlah slotId yang kamu pilih TIDAK BOLEH melebihi maxSessionsPerWeek, dan total menit per tanggal tidak boleh melebihi dailyMaximumMinutes.\n" +
+            "4. Jika maxSessionsPerWeek >= jumlah courses, wajib sertakan SEMUA mata kuliah minimal 1 sesi per minggu. Jika maxSessionsPerWeek < jumlah courses, JANGAN melanggar maxSessionsPerWeek — cukup rotasikan mata kuliah antar minggu (Minggu 1, 2, 3, 4) agar selama 4 minggu semua mata kuliah tetap kebagian belajar, dengan porsi lebih banyak pada mata kuliah ber-priorityScore tinggi atau yang memiliki upcomingEvents terdekat.\n" +
+            "5. SEBARKAN sesi secara merata ke seluruh hari berbeda yang ada di availableSlots (jangan menumpuk di 1-2 hari awal minggu saja), utamakan slot yang period-nya cocok dengan focusPeriods, dan perhatikan activityDensity serta procrastination dalam mengatur kepadatan ritme.\n" +
             "6. Tulis studyMethod, goal, dan explanation sepenuhnya dalam Bahasa Indonesia yang alami. DILARANG memakai kata bahasa Inggris (seperti review, practice, active recall, study, learn, session, goal, method, and, or, the, with, for). Gunakan padanan Indonesia seperti 'Mengingat Aktif', 'Latihan Soal', 'Tinjau Ulang', 'Membuat Ringkasan'.",
         },
         {
@@ -73,8 +73,8 @@ export class GroqAiProvider {
       ],
       temperature: 0.2,
       max_completion_tokens: Math.min(
-        12000,
-        Math.max(2500, safeInput.constraints.maxSessionsPerWeek * 4 * 220),
+        16000,
+        Math.max(4000, safeInput.constraints.maxSessionsPerWeek * 4 * 220),
       ),
       response_format: {
         type: "json_schema",

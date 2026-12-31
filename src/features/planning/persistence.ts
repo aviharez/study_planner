@@ -13,10 +13,29 @@ export async function saveGeneratedPlanToDatabase(
 ): Promise<{ ok: true; remotePlanId: string } | { ok: false; message: string }> {
   const { semesterId, userId, snapshot, plan, setupPayload } = params;
 
-  // 1. Simpan snapshot skor SAW ke planning_snapshots
+  // 1. Selalu pastikan ID semester aktif terbaru dari database (mencegah state client basi)
+  let activeSemesterId = semesterId;
+  const { data: activeRow } = await supabase
+    .from("semesters")
+    .select("id")
+    .eq("user_id", userId)
+    .eq("is_active", true)
+    .order("updated_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  if (activeRow?.id) {
+    activeSemesterId = activeRow.id;
+  }
+
+  if (!activeSemesterId) {
+    return { ok: false, message: "Semester aktif tidak ditemukan. Coba muat ulang halaman." };
+  }
+
+  // 2. Simpan snapshot skor SAW ke planning_snapshots memakai activeSemesterId
   const snapshotResult = await supabase.from("planning_snapshots").insert({
     user_id: userId,
-    semester_id: semesterId,
+    semester_id: activeSemesterId,
     reason: snapshot.reason,
     priority_weights: snapshot.weights,
     course_factors: snapshot.courseFactors,
@@ -30,9 +49,9 @@ export async function saveGeneratedPlanToDatabase(
     return { ok: false, message: "Snapshot prioritas belum berhasil disimpan." };
   }
 
-  // 2. Simpan study_plans + study_sessions + update semesters.setup_payload secara atomik via RPC
+  // 3. Simpan study_plans + study_sessions + update semesters secara atomik via RPC
   const stored = await supabase.rpc("replace_active_study_plan", {
-    p_semester_id: semesterId,
+    p_semester_id: activeSemesterId,
     p_plan: plan,
     p_setup_payload: setupPayload,
     p_source_plan_id: null,

@@ -60,9 +60,9 @@ export function PageFrame({
             className="flex items-center gap-2 text-lg font-bold tracking-[-0.04em] transition hover:text-moss"
           >
             <span className="grid h-9 w-9 place-items-center rounded-xl text-cream">
-              <img src="/Logo-planity.png" alt="planity" className="h-15 w-20 object-contain" />
+              <img src="/Logo-study-planner.png" alt="Study Planner" className="h-15 w-20 object-contain" />
             </span>
-            Planity
+            Study Planner
           </Link>
           <button
             type="button"

@@ -17,7 +17,7 @@ function isRecoveryUrl() {
   );
 }
 
-/** Renders the Planity sign-up, sign-in, and password recovery card backed by Supabase Auth. */
+/** Renders the Study Planner sign-up, sign-in, and password recovery card backed by Supabase Auth. */
 export default function AuthPanel({ onAuthenticated }: { onAuthenticated: () => void }) {
   const supabase = useMemo(() => createSupabaseBrowserClient(), []);
   const onAuthenticatedRef = useRef(onAuthenticated);
@@ -123,7 +123,7 @@ export default function AuthPanel({ onAuthenticated }: { onAuthenticated: () => 
           <LockKeyhole size={19} />
         </div>
         <div>
-          <p className="text-sm font-semibold text-moss">Akun Planity</p>
+          <p className="text-sm font-semibold text-moss">Akun Study Planner</p>
           <p className="text-xs text-ink/60">
             {supabase
               ? "Masuk untuk menyimpan data semester dan rencana belajar."

@@ -49,6 +49,7 @@ export const llmScheduleInputSchema = z.object({
       }),
     )
     .min(1),
+    adaptationNote: z.string().optional(),
 });
 
 export type LlmScheduleInput = z.infer<typeof llmScheduleInputSchema>;
@@ -110,12 +111,13 @@ export function validateAndBuildSessions(
 
     const nextWeekTotal = (weeklyMinutes.get(slot.week) ?? 0) + slot.duration;
     if (nextWeekTotal > input.constraints.weeklyCapacityMinutes) {
-      return { ok: false, reason: `Kapasitas minggu ke-${slot.week} terlampaui.` };
+    // Lewati slot berlebih di minggu ini tanpa membatalkan seluruh hasil LLM
+      continue;
     }
 
     const nextDayTotal = (dailyMinutes.get(slot.date) ?? 0) + slot.duration;
     if (nextDayTotal > input.constraints.dailyMaximumMinutes) {
-      return { ok: false, reason: `Batas harian tanggal ${slot.date} terlampaui.` };
+      continue;
     }
 
     usedSlots.add(item.slotId);
@@ -138,6 +140,31 @@ export function validateAndBuildSessions(
       studyGoal: item.goal.trim(),
       explanation: item.explanation.trim(),
     });
+  }
+
+  if (sessions.length === 0) 
+    return { ok: false, reason: "Tidak ada sesi valid setelah penyaringan kapasitas." };
+
+    // Cek 1: Jika jumlah sesi cukup, pastikan semua mata kuliah minimal mendapat 1 sesi
+  if (input.courses.length > 1 && sessions.length >= input.courses.length) {
+    const coveredCourses = new Set(sessions.map((s) => s.courseId));
+    const missing = input.courses.find((c) => !coveredCourses.has(c.courseId));
+    if (missing) {
+      return {
+        ok: false,
+        reason: `Mata kuliah "${missing.name}" belum kebagian jadwal sama sekali.`,
+      };
+    }
+  }
+
+  // Cek 2: Jika slot tersedia tersebar di >= 3 hari, jadwal tidak boleh menumpuk di 1-2 hari saja
+  const availableDatesCount = new Set(input.availableSlots.map((s) => s.date)).size;
+  const usedDatesCount = new Set(sessions.map((s) => s.date)).size;
+  if (availableDatesCount >= 4 && sessions.length >= 4 && usedDatesCount < Math.ceil(availableDatesCount * 0.5)) {
+    return {
+      ok: false,
+      reason: `Jadwal terlalu menumpuk (${usedDatesCount} hari dari ${availableDatesCount} hari tersedia).`,
+    };
   }
 
   sessions.sort((a, b) => `${a.date}T${a.startTime}`.localeCompare(`${b.date}T${b.startTime}`));

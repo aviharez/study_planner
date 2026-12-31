@@ -4,6 +4,7 @@ import type { PlanningSnapshot, StudyPlan, StudySession, StudySessionStatus } fr
 import type { ActivityDensity, FocusPeriod, Procrastination } from "@/domain/preferences";
 import type { TimeRange } from "@/domain/schedule";
 import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
+import { dateInTimeZone } from "@/lib/date";
 
 export type MainSetup = {
   semesterId: string;
@@ -121,13 +122,31 @@ export async function loadMainData(
     sessions,
   };
 
+  const timezone =
+  (raw.timezone as string) || Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+const today = dateInTimeZone(new Date(), timezone);
+const rawEvents = (raw.academicEvents as AcademicEvent[]) ?? [];
+const activeEvents = rawEvents.filter((event) => !event.date || event.date >= today);
+
+// Jika ada agenda yang tanggalnya sudah lewat, otomatis bersihkan di database
+if (activeEvents.length !== rawEvents.length) {
+  void supabase
+    .from("semesters")
+    .update({
+      setup_payload: { ...raw, academicEvents: activeEvents },
+      updated_at: new Date().toISOString(),
+    })
+    .eq("id", semester.id)
+    .eq("user_id", authData.user.id);
+}
+
   return {
     semesterId: semester.id,
     remotePlanId: remotePlan.id,
     setup: {
       semesterId: semester.id,
       semester: (raw.semester as string) || semester.name,
-      timezone: (raw.timezone as string) || Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
+      timezone,
       courses: (raw.courses as Course[]) ?? [],
       classSchedules: (raw.classSchedules as Record<string, TimeRange[]>) ?? {},
       availability: (raw.availability as TimeRange[]) ?? [],
@@ -136,7 +155,7 @@ export async function loadMainData(
       activityDensity: (raw.activityDensity as ActivityDensity) ?? "Seimbang",
       procrastination: (raw.procrastination as Procrastination) ?? "Kadang-kadang",
       evaluations: (raw.evaluations as Record<string, CourseEvaluation>) ?? {},
-      academicEvents: (raw.academicEvents as AcademicEvent[]) ?? [],
+      academicEvents: activeEvents,
       studyPlan,
     },
   };

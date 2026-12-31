@@ -13,7 +13,6 @@ const factorsSchema = z.object({
   knowledgeGap: z.number(),
   difficulty: z.number(),
   urgency: z.number(),
-  adaptation: z.number(),
   score: z.number(),
 });
 
@@ -26,7 +25,6 @@ const snapshotSchema = z.object({
     knowledgeGap: z.number(),
     difficulty: z.number(),
     urgency: z.number(),
-    adaptation: z.number(),
   }),
   courseFactors: z.array(
     z.object({

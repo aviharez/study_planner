@@ -126,7 +126,7 @@ function EventDetail({ event, onClose }: { event: PlanifyCalendarEvent; onClose:
           <div>
             <p className="text-sm font-semibold text-coral">
               {CATEGORY_LABELS[event.category]} ·{" "}
-              {event.source === "google" ? "Google Calendar" : "Planity"}
+              {event.source === "google" ? "Google Calendar" : "Study Planner"}
             </p>
             <h2 className="mt-2 text-2xl font-bold tracking-[-0.04em]">{event.title}</h2>
           </div>
@@ -200,11 +200,11 @@ export default function CalendarView({
   return (
     <div
       className="rounded-[1.75rem] border border-ink/10 bg-white/75 p-4 sm:p-6"
-      aria-label="Kalender Planity"
+      aria-label="Kalender Study Planner"
     >
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <p className="text-sm font-semibold text-moss">Kalender Planity</p>
+          <p className="text-sm font-semibold text-moss">Kalender Study Planner</p>
           <h2 className="mt-1 text-2xl font-bold capitalize tracking-[-0.04em]">{monthTitle}</h2>
         </div>
         <div className="flex items-center gap-2">

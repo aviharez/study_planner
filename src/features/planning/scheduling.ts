@@ -177,16 +177,15 @@ export function calculateWeeklyCapacity(
     (total, range) => total + Math.max(0, minutes(range.end) - minutes(range.start)),
     0,
   );
-  const densityFactor = clamp(resolved.densityFactors[activityDensity] ?? 0.6);
-  const procrastinationFactor = clamp(resolved.procrastinationFactors[procrastination] ?? 0.9);
-  const weeklyCapacityMinutes = Math.floor(
-    availableMinutes * densityFactor * procrastinationFactor * resolved.capacityFactor,
-  );
+  // Sisakan 20% waktu luang sebagai ruang istirahat/transisi agar tidak 100% padat
+  const bufferFactor = 0.8;
+  const weeklyCapacityMinutes = Math.floor(availableMinutes * bufferFactor);
+
   return {
     availableMinutes,
-    densityFactor,
-    procrastinationFactor,
-    capacityFactor: resolved.capacityFactor,
+    densityFactor: resolved.densityFactors[activityDensity] ?? 0.6,
+    procrastinationFactor: resolved.procrastinationFactors[procrastination] ?? 0.95,
+    capacityFactor: bufferFactor,
     weeklyCapacityMinutes,
   };
 }
@@ -214,6 +213,24 @@ function sessionTooClose(candidate: Candidate, session: StudySession, minimumBre
     : sessionEnd + minimumBreak > candidateStart;
 }
 
+// Helper baru: memotong rentang [start, end] dengan daftar blok terpakai (kuliah / preserved)
+function subtractBusyIntervals(
+  freeRange: { start: number; end: number },
+  busyIntervals: Array<{ start: number; end: number }>,
+) {
+  let intervals = [freeRange];
+  for (const busy of busyIntervals) {
+    intervals = intervals.flatMap((current) => {
+      if (busy.end <= current.start || busy.start >= current.end) return [current];
+      const pieces: Array<{ start: number; end: number }> = [];
+      if (busy.start > current.start) pieces.push({ start: current.start, end: busy.start });
+      if (busy.end < current.end) pieces.push({ start: busy.end, end: current.end });
+      return pieces;
+    });
+  }
+  return intervals;
+}
+
 function createCandidates(
   start: string,
   duration: number,
@@ -226,32 +243,51 @@ function createCandidates(
   const classes = Object.values(classSchedules).flat();
   const candidates: Candidate[] = [];
   const merged = mergeAvailability(availability);
+  const minimumUsefulSlot = 30;
 
   for (let offset = 0; offset < horizonDays; offset += 1) {
     const date = addDays(start, offset);
     const day = dayForDate(date);
+
+    // Kumpulkan semua jam sibuk pada tanggal/hari ini (jadwal kuliah + preserved + jeda)
+    const busyToday = [
+      ...classes
+        .filter((fixed) => fixed.day === day)
+        .map((fixed) => ({
+          start: minutes(fixed.start),
+          end: minutes(fixed.end),
+        })),
+      ...preserved
+        .filter((session) => session.date === date)
+        .map((session) => ({
+          start: minutes(session.startTime) - minimumBreak,
+          end: minutes(session.endTime) + minimumBreak,
+        })),
+    ].filter((item) => Number.isFinite(item.start) && Number.isFinite(item.end));
+
     for (const range of merged.filter((item) => item.day === day)) {
-      let cursor = minutes(range.start);
-      const end = minutes(range.end);
-      while (cursor + duration <= end) {
-        const candidate = {
-          date,
-          day,
-          startTime: timeString(cursor),
-          endTime: timeString(cursor + duration),
-          duration,
-        };
-        const classConflict = classes.some(
-          (fixed) =>
-            fixed.day === day &&
-            overlaps(cursor, cursor + duration, minutes(fixed.start), minutes(fixed.end)),
-        );
-        const historyConflict = preserved.some((session) => sessionOverlaps(candidate, session));
-        const historySpacing = preserved.some((session) =>
-          sessionTooClose(candidate, session, minimumBreak),
-        );
-        if (!classConflict && !historyConflict && !historySpacing) candidates.push(candidate);
-        cursor += duration + minimumBreak;
+      const freePieces = subtractBusyIntervals(
+        { start: minutes(range.start), end: minutes(range.end) },
+        busyToday,
+      );
+
+      for (const piece of freePieces) {
+        let cursor = piece.start;
+        while (piece.end - cursor >= minimumUsefulSlot) {
+          // Pakai durasi penuh kalau muat, atau pakai sisa waktu yang ada (kelipatan 5 menit)
+          const rawSlotLength = Math.min(duration, piece.end - cursor);
+          const slotDuration = Math.floor(rawSlotLength / 5) * 5;
+          if (slotDuration < minimumUsefulSlot) break;
+
+          candidates.push({
+            date,
+            day,
+            startTime: timeString(cursor),
+            endTime: timeString(cursor + slotDuration),
+            duration: slotDuration,
+          });
+          cursor += slotDuration + minimumBreak;
+        }
       }
     }
   }

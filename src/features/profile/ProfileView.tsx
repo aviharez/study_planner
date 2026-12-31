@@ -1,12 +1,14 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { ChevronDown } from "lucide-react";
 import { startNewSemester as createSemester } from "@/app/actions/lifecycle";
 import type { Course } from "@/domain/course";
 import type { MainData, MainSetup } from "@/features/main/data";
 import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
 import NewSemesterModal from "./components/NewSemesterModal";
 import PreferenceEditor from "./components/PreferenceEditor";
+import NotificationSettingsCard from "./components/NotificationSettingsCard";
 
 type SemesterHistoryItem = {
   id: string;
@@ -60,7 +62,7 @@ export default function ProfileView({
       <section className="text-center">
         <p className="text-sm font-semibold text-coral">Profil</p>
         <p className="mx-auto mt-3 max-w-2xl text-base leading-7 text-ink/65">
-          Kelola akun, semester aktif, preferensi, dan integrasi kalender.
+          Kelola akun, semester aktif, preferensi, dan pengingat belajar.
         </p>
       </section>
 
@@ -97,9 +99,18 @@ export default function ProfileView({
         )}
 
         {inactiveHistory.length > 0 && (
-          <div className="mt-7 border-t border-ink/10 pt-5">
-            <h3 className="text-sm font-bold">Riwayat Semester</h3>
-            <div className="mt-3 space-y-2">
+          <details className="mt-6 rounded-2xl border border-ink/10 bg-cream p-4">
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-4">
+              <div>
+                <h3 className="text-sm font-bold">Riwayat Semester</h3>
+                <p className="mt-0.5 text-xs text-ink/55">
+                  {inactiveHistory.length} semester sebelumnya · klik untuk melihat
+                </p>
+              </div>
+              <ChevronDown size={16} className="shrink-0 text-ink/60" />
+            </summary>
+
+            <div className="mt-4 space-y-2 border-t border-ink/10 pt-4">
               {inactiveHistory.map((item) => {
                 const payload = (item.setup_payload ?? {}) as { courses?: Course[] };
                 const credits =
@@ -107,7 +118,7 @@ export default function ProfileView({
                 return (
                   <div
                     key={item.id}
-                    className="flex items-center justify-between rounded-xl bg-cream p-3 text-sm"
+                    className="flex items-center justify-between rounded-xl bg-white p-3 text-sm"
                   >
                     <span>
                       <span className="block font-semibold">{item.name}</span>
@@ -120,25 +131,13 @@ export default function ProfileView({
                 );
               })}
             </div>
-          </div>
+          </details>
         )}
       </section>
 
       <PreferenceEditor data={data} onUpdated={onSetupUpdated} />
 
-      {/* Nanti di 8D-2 (opsional): Google Calendar Integration Card ditaruh di sini */}
-
-      <section className="mt-6 rounded-[1.75rem] border border-ink/10 bg-white/80 p-6 sm:p-8">
-        <p className="text-sm font-semibold text-moss">Pengaturan Akun</p>
-        <h2 className="mt-2 text-2xl font-bold">Keluar dari Planity</h2>
-        <button
-          type="button"
-          onClick={onLogout}
-          className="mt-5 min-h-11 rounded-xl border border-ink/15 px-4 text-sm font-semibold hover:bg-sage/40"
-        >
-          Keluar
-        </button>
-      </section>
+      <NotificationSettingsCard />
 
       <NewSemesterModal
         open={confirmNew}

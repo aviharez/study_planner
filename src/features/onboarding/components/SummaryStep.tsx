@@ -5,7 +5,7 @@ import type { Course } from "@/domain/course";
 import type { AcademicEvent, CourseEvaluation } from "@/domain/evaluation";
 import type { StudyPreferences } from "@/domain/preferences";
 import type { TimeRange } from "@/domain/schedule";
-import { calculatePriority, rankPriorities } from "@/features/planning/priority";
+import { calculateSawPriorities } from "@/features/planning/priority";
 import { dateInTimeZone, minutesBetween } from "@/lib/date";
 
 function SummaryCard({
@@ -67,10 +67,8 @@ export default function SummaryStep({
   );
 
   const today = dateInTimeZone(new Date(), timezone);
-  const attention = rankPriorities(
-    courses.map((course) =>
-      calculatePriority(
-        {
+  const attention = calculateSawPriorities(
+    courses.map((course) => ({
           courseId: course.id,
           name: course.name,
           credits: course.credits,
@@ -79,11 +77,9 @@ export default function SummaryStep({
           events: academicEvents
             .filter((event) => event.courseId === course.id)
             .map((event) => ({ date: event.date, importance: event.importance })),
-        },
+        })),
         { today },
-      ),
-    ),
-  ).slice(0, 3);
+    ).slice(0, 3);
 
   const nearestEvent = [...academicEvents].sort((a, b) => a.date.localeCompare(b.date))[0];
 

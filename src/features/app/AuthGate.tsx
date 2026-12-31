@@ -110,7 +110,7 @@ export default function AuthGate() {
       <main className="grid min-h-screen place-items-center bg-cream">
         <div
           className="h-10 w-10 rounded-full border-4 border-moss border-t-transparent soft-pulse"
-          aria-label="Memuat Planity"
+          aria-label="Memuat Study Planner"
         />
       </main>
     );

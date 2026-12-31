@@ -1,10 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { ChevronDown, Plus } from "lucide-react";
+import { ChevronDown, Plus, X } from "lucide-react";
 import { persistAdaptedPlan } from "@/app/actions/adaption";
 import { savePreferences } from "@/app/actions/lifecycle";
 import TimeRangeEditor from "@/components/TimeRangeEditor";
+import type { StudyPlan } from "@/domain/planning";
 import {
   ACTIVITY_DENSITIES,
   FOCUS_DURATIONS,
@@ -19,6 +20,7 @@ import type { MainData, MainSetup } from "@/features/main/data";
 import { adaptStudyPlan } from "@/features/planning/adaption";
 import { dateInTimeZone } from "@/lib/date";
 import { uid } from "@/lib/utils";
+import AgendaEditor from "./AgendaEditor";
 
 function samePreferences(a: MainSetup, b: MainSetup) {
   const pick = (s: MainSetup) =>
@@ -29,6 +31,7 @@ function samePreferences(a: MainSetup, b: MainSetup) {
       focusDuration: s.focusDuration,
       activityDensity: s.activityDensity,
       procrastination: s.procrastination,
+      academicEvents: s.academicEvents,
     });
   return pick(a) === pick(b);
 }
@@ -42,17 +45,22 @@ export default function PreferenceEditor({
 }) {
   const [draft, setDraft] = useState<MainSetup>(data.setup);
   const [message, setMessage] = useState("");
-  const [saving, setSaving] = useState(false);
+  const [busyMode, setBusyMode] = useState<"idle" | "saving" | "replan" | "new-period">("idle");
   const [choice, setChoice] = useState(false);
-  const [pendingDraft, setPendingDraft] = useState<MainSetup | null>(null);
-  const [replanning, setReplanning] = useState(false);
+
+  const today = dateInTimeZone(new Date(), draft.timezone);
+  const planEnded = today > data.setup.studyPlan.planningPeriod.end;
+  const isBusy = busyMode !== "idle";
 
   const update = (patch: Partial<MainSetup>) =>
     setDraft((current) => ({ ...current, ...patch }));
 
+  const updateClass = (courseId: string, ranges: TimeRange[]) =>
+    update({ classSchedules: { ...draft.classSchedules, [courseId]: ranges } });
+
   async function save() {
     const changed = !samePreferences(data.setup, draft);
-    setSaving(true);
+    setBusyMode("saving");
     const result = await savePreferences({
       availability: draft.availability,
       classSchedules: draft.classSchedules,
@@ -60,58 +68,100 @@ export default function PreferenceEditor({
       focusDuration: draft.focusDuration,
       activityDensity: draft.activityDensity,
       procrastination: draft.procrastination,
+      academicEvents: draft.academicEvents,
     });
-    setSaving(false);
+    setBusyMode("idle");
     setMessage(result.message);
     if (!result.ok) return;
 
     onUpdated(draft);
-    if (changed) {
-      setPendingDraft(draft);
-      setChoice(true);
-    }
+    if (changed || planEnded) setChoice(true);
   }
 
-  async function chooseReplan(replan: boolean) {
+  async function applyPlanUpdate(mode: "replan" | "new-period") {
+    if (mode === "new-period" && !planEnded) return;
     setChoice(false);
-    if (!pendingDraft || !replan) {
-      setMessage("Rencana saat ini dipertahankan.");
-      return;
-    }
+    setBusyMode(mode);
 
-    setReplanning(true);
-    const result = adaptStudyPlan({
-      data: pendingDraft,
-      plan: data.setup.studyPlan,
-      today: dateInTimeZone(new Date(), pendingDraft.timezone),
-      evaluation: { perceivedLoad: 3, realism: "Ya" },
-      replanFuture: true,
-    });
+    const historical =
+      mode === "replan"
+        ? data.setup.studyPlan.sessions.filter((s) => s.date < today || s.status !== "planned")
+        : [];
+
+    let nextPlan: StudyPlan;
+    let sourceLabel = "LLM";
+
+    try {
+      const res = await fetch("/api/ai/schedule", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          today,
+          courses: draft.courses,
+          availability: draft.availability,
+          classSchedules: draft.classSchedules,
+          habits: {
+            focusPeriods: draft.focusPeriods,
+            focusDuration: draft.focusDuration,
+            activityDensity: draft.activityDensity,
+            procrastination: draft.procrastination,
+          },
+          evaluations: draft.evaluations,
+          academicEvents: draft.academicEvents,
+          preservedSessions: historical,
+          adaptationNote:
+            mode === "new-period"
+              ? "Periode 4 minggu sebelumnya telah berakhir. Susun jadwal 4 minggu baru mulai hari ini."
+              : "Preferensi, waktu luang, atau agenda akademik mahasiswa berubah. Susun ulang jadwal mulai hari ini.",
+        }),
+      });
+      const body = await res.json();
+      if (!res.ok || !body.ok) throw new Error("API gagal");
+
+      if (body.source !== "llm") sourceLabel = "mesin cadangan";
+      nextPlan = {
+        ...body.plan,
+        id: `plan-${today}-${mode}`,
+        sourcePlanId: data.remotePlanId,
+        adaptationReason:
+          mode === "new-period"
+            ? `Jadwal 4 minggu baru disusun oleh ${sourceLabel}.`
+            : `Jadwal disesuaikan ulang oleh ${sourceLabel} mengikuti perubahan di Profil.`,
+        changeSummary: [],
+      };
+    } catch {
+      const fallback = adaptStudyPlan({
+        data: draft,
+        plan: data.setup.studyPlan,
+        today,
+        evaluation: { perceivedLoad: 3, realism: "Ya" },
+        replanFuture: true,
+      });
+      nextPlan = { ...fallback.plan, changeSummary: [] };
+      sourceLabel = "mesin cadangan";
+    }
 
     const persisted = await persistAdaptedPlan({
       sourcePlanId: data.remotePlanId,
-      plan: result.plan,
+      plan: nextPlan,
     });
 
-    setReplanning(false);
+    setBusyMode("idle");
     if (!persisted.ok) {
       setMessage(persisted.message);
       return;
     }
 
-    result.plan.remoteId = persisted.remotePlanId;
-    const nextSetup: MainSetup = { ...pendingDraft, studyPlan: result.plan };
+    nextPlan.remoteId = persisted.remotePlanId;
+    const nextSetup: MainSetup = { ...draft, studyPlan: nextPlan };
     setDraft(nextSetup);
     onUpdated(nextSetup, persisted.remotePlanId);
     setMessage(
-      result.changes.length
-        ? "Rencana disesuaikan untuk preferensi barumu."
-        : "Preferensi tersimpan, rencana tetap aman.",
+      mode === "new-period"
+        ? `Jadwal 4 minggu baru berhasil disusun oleh ${sourceLabel}.`
+        : `Rencana berhasil disesuaikan oleh ${sourceLabel}.`,
     );
   }
-
-  const updateClass = (courseId: string, ranges: TimeRange[]) =>
-    update({ classSchedules: { ...draft.classSchedules, [courseId]: ranges } });
 
   return (
     <section className="mt-10 rounded-[1.75rem] border border-ink/10 bg-white/80 p-6 sm:p-8">
@@ -128,7 +178,6 @@ export default function PreferenceEditor({
       </div>
 
       <div className="mt-8 grid gap-8 lg:grid-cols-2">
-        {/* Kiri: Waktu Belajar Tersedia */}
         <div>
           <div className="mb-3 flex items-center justify-between">
             <h3 className="text-sm font-bold">Waktu belajar tersedia</h3>
@@ -154,7 +203,6 @@ export default function PreferenceEditor({
           />
         </div>
 
-        {/* Kanan: Jadwal Kuliah */}
         <div>
           <div className="mb-3 flex items-center justify-between">
             <h3 className="text-sm font-bold">Jadwal kuliah</h3>
@@ -192,7 +240,13 @@ export default function PreferenceEditor({
         </div>
       </div>
 
-      {/* Kebiasaan Belajar */}
+      <AgendaEditor
+        courses={draft.courses}
+        events={draft.academicEvents}
+        timezone={draft.timezone}
+        onChange={(academicEvents) => update({ academicEvents })}
+      />
+
       <div className="mt-8 grid gap-4 border-t border-ink/10 pt-6 sm:grid-cols-2 lg:grid-cols-4">
         <fieldset className="text-sm font-semibold">
           <legend>Waktu fokus</legend>
@@ -274,10 +328,10 @@ export default function PreferenceEditor({
         <button
           type="button"
           onClick={() => void save()}
-          disabled={saving || replanning}
+          disabled={isBusy}
           className="min-h-12 rounded-xl bg-moss px-5 font-semibold text-cream hover:bg-dark_b disabled:opacity-50"
         >
-          {saving ? "Menyimpan..." : "Simpan Preferensi"}
+          {busyMode === "saving" ? "Menyimpan..." : "Simpan Preferensi"}
         </button>
         {message && (
           <p role="status" className="text-sm text-ink/65">
@@ -288,32 +342,62 @@ export default function PreferenceEditor({
 
       {choice && (
         <div
-          className="mt-5 rounded-2xl border border-coral/25 bg-coral/5 p-5"
+          className="relative mt-5 rounded-2xl border border-coral/25 bg-coral/5 p-5 pr-12"
           role="dialog"
           aria-labelledby="preference-choice"
         >
+          <button
+            type="button"
+            onClick={() => {
+              setChoice(false);
+              setMessage("Rencana saat ini dipertahankan.");
+            }}
+            aria-label="Pertahankan rencana saat ini dan tutup"
+            className="absolute right-4 top-4 grid h-8 w-8 place-items-center rounded-full text-ink/50 transition hover:bg-ink/10 hover:text-ink"
+          >
+            <X size={16} />
+          </button>
+
           <h3 id="preference-choice" className="font-bold">
-            Preferensi belajarmu berubah
+            {planEnded ? "Periode jadwal 4 minggu telah selesai" : "Preferensi belajarmu berubah"}
           </h3>
           <p className="mt-2 text-sm leading-6 text-ink/65">
-            Perubahan ini dapat memengaruhi jadwal belajar yang belum dijalankan.
+            {planEnded
+              ? "Preferensi tersimpan. Kamu bisa menyusun jadwal 4 minggu baru menggunakan KRS semester ini."
+              : "Perubahan ini dapat memengaruhi jadwal belajar yang belum dijalankan."}
           </p>
-          <div className="mt-4 flex flex-col gap-2 sm:flex-row">
+
+          <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:flex-wrap">
             <button
               type="button"
-              onClick={() => void chooseReplan(true)}
-              className="min-h-11 rounded-xl bg-moss px-4 text-sm font-semibold text-cream"
+              disabled={planEnded || isBusy}
+              onClick={() => void applyPlanUpdate("replan")}
+              className="min-h-11 rounded-xl bg-moss px-4 text-sm font-semibold text-cream hover:bg-dark_b disabled:opacity-50"
             >
-              Sesuaikan Rencana
+              {busyMode === "replan" ? "Menyesuaikan..." : "Sesuaikan Jadwal"}
             </button>
             <button
               type="button"
-              onClick={() => void chooseReplan(false)}
-              className="min-h-11 rounded-xl border border-ink/15 px-4 text-sm font-semibold"
+              disabled={!planEnded || isBusy}
+              title={
+                planEnded
+                  ? "Susun jadwal 4 minggu baru menggunakan preferensi terkini"
+                  : `Tersedia setelah periode saat ini berakhir (${data.setup.studyPlan.planningPeriod.end})`
+              }
+              onClick={() => void applyPlanUpdate("new-period")}
+              className="min-h-11 rounded-xl border border-ink/35 bg-white px-4 text-sm font-semibold text-ink hover:bg-sage/60 disabled:cursor-not-allowed disabled:opacity-45"
             >
-              Pertahankan Rencana Saat Ini
+              {busyMode === "new-period" ? "Menyusun jadwal baru..." : "Buat Jadwal Baru"}
             </button>
           </div>
+
+          {!planEnded && (
+            <p className="mt-3 text-xs text-ink/50">
+              &ldquo;Buat Jadwal Baru&rdquo; aktif setelah periode berakhir pada{" "}
+              {data.setup.studyPlan.planningPeriod.end}. Klik tanda &times; untuk mempertahankan
+              jadwal saat ini.
+            </p>
+          )}
         </div>
       )}
     </section>

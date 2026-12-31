@@ -8,14 +8,14 @@ export type PriorityPolicy = Readonly<PriorityWeights> & {
   urgencyHorizonDays: number;
 };
 
+// Bobot SAW 4 kriteria sesuai hasil kuesioner mahasiswa (total = 1.0000)
 export const DEFAULT_PRIORITY_POLICY: PriorityPolicy = Object.freeze({
-  academicLoad: 0.2,
-  knowledgeGap: 0.3,
-  difficulty: 0.2,
-  urgency: 0.25,
-  adaptation: 0.05,
-  academicLoadCap: 5,
+  knowledgeGap: 0.2615, // C1: Tingkat Pemahaman (Cost: min / x)
+  urgency: 0.2585,      // C2: Urgensi Deadline (Benefit: x / max)
+  academicLoad: 0.2217, // C3: Beban SKS (Benefit: x / max)
+  difficulty: 0.2583,   // C4: Tingkat Kesulitan (Benefit: x / max)
   urgencyHorizonDays: 30,
+  academicLoadCap: 5,
 });
 
 export type PriorityEvent = {
@@ -25,18 +25,17 @@ export type PriorityEvent = {
 };
 
 export type PriorityCourseInput = {
-  courseId?: string;
-  name?: string;
+  courseId: string;
+  name: string;
   credits: number;
   understanding?: number;
   difficulty?: number;
-  adaptation?: number;
   events?: PriorityEvent[];
 };
 
 export type PriorityResult = {
-  courseId?: string;
-  name?: string;
+  courseId: string;
+  name: string;
   factors: PriorityFactors;
   finalScore: number;
 };
@@ -59,70 +58,84 @@ export function validatePriorityPolicy(
   policy: PriorityPolicy | PriorityWeights = DEFAULT_PRIORITY_POLICY,
 ) {
   const total =
-    policy.academicLoad +
-    policy.knowledgeGap +
-    policy.difficulty +
-    policy.urgency +
-    policy.adaptation;
+    policy.knowledgeGap + policy.urgency + policy.academicLoad + policy.difficulty;
   if (Math.abs(total - 1) > 1e-9) throw new Error("Bobot prioritas harus berjumlah 1.");
   if (Object.values(policy).some((value) => typeof value !== "number" || value < 0))
     throw new Error("Bobot prioritas tidak valid.");
   return true;
 }
 
-export function normalizeUrgency(
+// Nilai mentah urgensi sebelum dinormalisasi antar mata kuliah
+export function computeRawUrgency(
   events: PriorityEvent[] = [],
   today: string | Date,
-  policy: PriorityPolicy = DEFAULT_PRIORITY_POLICY,
+  horizonDays = DEFAULT_PRIORITY_POLICY.urgencyHorizonDays,
 ) {
-  validatePriorityPolicy(policy);
   const todayString = asDateString(today);
   return clamp(
     events.reduce((highest, event) => {
       const days = daysBetween(todayString, event.date.slice(0, 10));
       if (days < 0) return highest;
-      const proximity = clamp((policy.urgencyHorizonDays - days) / policy.urgencyHorizonDays);
+      const proximity = clamp((horizonDays - days) / horizonDays);
       return Math.max(highest, clamp(event.importance / 5) * proximity);
     }, 0),
   );
 }
 
-export function calculatePriority(
-  input: PriorityCourseInput,
-  options: { today: string | Date; policy?: PriorityPolicy } = { today: new Date(0) },
-): PriorityResult {
+// Menghitung matriks keputusan & normalisasi SAW Klasik (Cost + Benefit) sekaligus
+export function calculateSawPriorities(
+  inputs: PriorityCourseInput[],
+  options: { today: string | Date; policy?: PriorityPolicy } = { today: new Date() },
+): PriorityResult[] {
+  if (inputs.length === 0) return [];
   const policy = options.policy ?? DEFAULT_PRIORITY_POLICY;
   validatePriorityPolicy(policy);
 
-  const factors: PriorityFactors = {
-    academicLoad: clamp(input.credits / policy.academicLoadCap),
-    knowledgeGap: clamp((5 - (input.understanding ?? 5)) / 4),
-    difficulty: clamp(((input.difficulty ?? 1) - 1) / 4),
-    urgency: normalizeUrgency(input.events, options.today, policy),
-    adaptation: clamp(input.adaptation ?? 0),
-  };
+  // 1. Kumpulkan nilai mentah x_ij untuk semua mata kuliah
+  const rawMatrix = inputs.map((item) => ({
+    courseId: item.courseId,
+    name: item.name,
+    understanding: Math.max(1, item.understanding ?? 3), // C1 (Cost)
+    urgency: computeRawUrgency(item.events, options.today, policy.urgencyHorizonDays), // C2 (Benefit)
+    credits: Math.max(1, item.credits), // C3 (Benefit)
+    difficulty: Math.max(1, item.difficulty ?? 3), // C4 (Benefit)
+  }));
 
-  const finalScore =
-    factors.academicLoad * policy.academicLoad +
-    factors.knowledgeGap * policy.knowledgeGap +
-    factors.difficulty * policy.difficulty +
-    factors.urgency * policy.urgency +
-    factors.adaptation * policy.adaptation;
+  // 2. Cari nilai min (untuk Cost) dan max (untuk Benefit) per kriteria
+  const minUnderstanding = Math.min(...rawMatrix.map((row) => row.understanding));
+  const maxUrgency = Math.max(...rawMatrix.map((row) => row.urgency));
+  const maxCredits = Math.max(...rawMatrix.map((row) => row.credits));
+  const maxDifficulty = Math.max(...rawMatrix.map((row) => row.difficulty));
 
-  return { courseId: input.courseId, name: input.name, factors, finalScore };
-}
+  // 3. Normalisasi r_ij & hitung nilai preferensi V_i
+  const results: PriorityResult[] = rawMatrix.map((row) => {
+    const factors: PriorityFactors = {
+      knowledgeGap: clamp(minUnderstanding / row.understanding), // Cost: min / x
+      urgency: maxUrgency > 0 ? clamp(row.urgency / maxUrgency) : 0, // Benefit: x / max
+      academicLoad: clamp(row.credits / maxCredits), // Benefit: x / max
+      difficulty: clamp(row.difficulty / maxDifficulty), // Benefit: x / max
+    };
 
-export function rankPriorities(results: PriorityResult[]) {
-  return results
-    .map((result, index) => ({ result, index }))
-    .sort((a, b) => {
-      const difference = b.result.finalScore - a.result.finalScore;
-      if (Math.abs(difference) > 1e-9) return difference;
-      const aKey = `${a.result.name ?? ""}|${a.result.courseId ?? ""}`;
-      const bKey = `${b.result.name ?? ""}|${b.result.courseId ?? ""}`;
-      return (aKey < bKey ? -1 : aKey > bKey ? 1 : 0) || a.index - b.index;
-    })
-    .map(({ result }) => result);
+    const finalScore =
+      factors.knowledgeGap * policy.knowledgeGap +
+      factors.urgency * policy.urgency +
+      factors.academicLoad * policy.academicLoad +
+      factors.difficulty * policy.difficulty;
+
+    return {
+      courseId: row.courseId,
+      name: row.name,
+      factors,
+      finalScore,
+    };
+  });
+
+  // 4. Urutkan dari skor V_i tertinggi ke terendah
+  return results.sort((a, b) => {
+    const diff = b.finalScore - a.finalScore;
+    if (Math.abs(diff) > 1e-9) return diff;
+    return a.name.localeCompare(b.name) || a.courseId.localeCompare(b.courseId);
+  });
 }
 
 export function buildPlanningSnapshot(
@@ -136,39 +149,28 @@ export function buildPlanningSnapshot(
     today: string | Date;
     reason?: "initial" | "adaptation";
     policy?: PriorityPolicy;
-    adaptationByCourse?: Record<string, number>;
   },
 ): PlanningSnapshot {
   const policy = options.policy ?? DEFAULT_PRIORITY_POLICY;
   const today = asDateString(options.today);
 
-  const courseFactors = rankPriorities(
-    data.courses.map((course) =>
-      calculatePriority(
-        {
-          courseId: course.id,
-          name: course.name,
-          credits: course.credits,
-          understanding: data.evaluations[course.id]?.understanding,
-          difficulty: data.evaluations[course.id]?.difficulty,
-          adaptation: options.adaptationByCourse?.[course.id] ?? 0,
-          events: data.academicEvents
-            .filter((event) => event.courseId === course.id)
-            .map((event) => ({
-              date: event.date,
-              importance: event.importance,
-              courseId: event.courseId,
-            })),
-        },
-        { today, policy },
-      ),
-    ),
-  ).map((result) => ({
-    courseId: result.courseId ?? "",
-    name: result.name ?? "",
-    factors: result.factors,
-    score: result.finalScore,
-  }));
+  const ranked = calculateSawPriorities(
+    data.courses.map((course) => ({
+      courseId: course.id,
+      name: course.name,
+      credits: course.credits,
+      understanding: data.evaluations[course.id]?.understanding,
+      difficulty: data.evaluations[course.id]?.difficulty,
+      events: data.academicEvents
+        .filter((event) => event.courseId === course.id)
+        .map((event) => ({
+          date: event.date,
+          importance: event.importance,
+          courseId: event.courseId,
+        })),
+    })),
+    { today, policy },
+  );
 
   const generated = new Date(`${today}T00:00:00Z`);
   const end = new Date(generated);
@@ -180,13 +182,17 @@ export function buildPlanningSnapshot(
       typeof options.today === "string" ? `${today}T00:00:00.000Z` : options.today.toISOString(),
     planningPeriod: { start: today, end: end.toISOString().slice(0, 10) },
     weights: {
-      academicLoad: policy.academicLoad,
       knowledgeGap: policy.knowledgeGap,
-      difficulty: policy.difficulty,
       urgency: policy.urgency,
-      adaptation: policy.adaptation,
+      academicLoad: policy.academicLoad,
+      difficulty: policy.difficulty,
     },
-    courseFactors,
+    courseFactors: ranked.map((result) => ({
+      courseId: result.courseId,
+      name: result.name,
+      factors: result.factors,
+      score: result.finalScore,
+    })),
     availability: data.availability,
   };
 }

@@ -40,45 +40,108 @@ export default function MainExperience({ view }: { view: MainView }) {
 
   const activeData = data;
 
-async function adaptPlan(evaluation: WeeklyEvaluation) {
-  const currentPlan = activeData.setup.studyPlan;
-  const today = dateInTimeZone(new Date(), activeData.setup.timezone);
-  const result = adaptStudyPlan({
-    data: activeData.setup,
-    plan: currentPlan,
-    today,
-    evaluation,
-  });
+  async function adaptPlan(evaluation: WeeklyEvaluation) {
+    const currentPlan = activeData.setup.studyPlan;
+    const today = dateInTimeZone(new Date(), activeData.setup.timezone);
 
-  const evalResult = await saveWeeklyEvaluation({
-    ...evaluation,
-    weekStart: weekStart(today),
-  });
-  if (!evalResult.ok) return evalResult;
+    const evalResult = await saveWeeklyEvaluation({
+      ...evaluation,
+      weekStart: weekStart(today),
+    });
+    if (!evalResult.ok) return evalResult;
 
-  const persisted = await persistAdaptedPlan({
-    sourcePlanId: activeData.remotePlanId,
-    plan: result.plan,
-  });
-  if (!persisted.ok) return persisted;
+    const loadFactor =
+      evaluation.perceivedLoad >= 4 || evaluation.realism === "Tidak"
+        ? 0.8
+        : evaluation.perceivedLoad === 1 && evaluation.realism === "Ya"
+          ? 1.05
+          : 1;
 
-  result.plan.remoteId = persisted.remotePlanId;
-  setData({
-    ...activeData,
-    remotePlanId: persisted.remotePlanId ?? activeData.remotePlanId,
-    setup: {
-      ...activeData.setup,
-      studyPlan: result.plan,
-    },
-  });
+    const courseFocus = activeData.setup.courses.find((c) => c.id === evaluation.courseId)?.name;
+    const adaptationNote = [
+      `Evaluasi mingguan: beban dirasakan ${evaluation.perceivedLoad}/5, realisme "${evaluation.realism}".`,
+      courseFocus ? `Mahasiswa ingin lebih memperhatikan mata kuliah "${courseFocus}".` : "",
+    ]
+      .filter(Boolean)
+      .join(" ");
 
-  return {
-    ok: true,
-    message: result.changes.length
-      ? "Rencanamu diperbarui dengan beberapa penyesuaian."
-      : "Evaluasi tersimpan. Rencana tetap sama karena belum ada perubahan yang aman.",
-  };
-}
+    const historical = currentPlan.sessions.filter(
+      (s) => s.date < today || s.status !== "planned",
+    );
+
+    let nextPlan = currentPlan;
+    let sourceLabel = "LLM";
+
+    try {
+      const res = await fetch("/api/ai/schedule", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          today,
+          courses: activeData.setup.courses,
+          availability: activeData.setup.availability,
+          classSchedules: activeData.setup.classSchedules,
+          habits: {
+            focusPeriods: activeData.setup.focusPeriods,
+            focusDuration: activeData.setup.focusDuration,
+            activityDensity: activeData.setup.activityDensity,
+            procrastination: activeData.setup.procrastination,
+          },
+          evaluations: activeData.setup.evaluations,
+          academicEvents: activeData.setup.academicEvents,
+          preservedSessions: historical,
+          capacityMultiplier: loadFactor,
+          adaptationNote,
+        }),
+      });
+      const body = await res.json();
+      if (!res.ok || !body.ok) throw new Error("API gagal");
+
+      if (body.source !== "llm") sourceLabel = "mesin cadangan";
+      nextPlan = {
+        ...body.plan,
+        id: `plan-${today}-evaluasi`,
+        sourcePlanId: activeData.remotePlanId,
+        adaptationReason: `Rencana disesuaikan oleh ${sourceLabel} berdasarkan evaluasi mingguanmu.`,
+        changeSummary: (body.plan.sessions as typeof currentPlan.sessions)
+          .filter((s) => s.date >= today)
+          .slice(0, 6)
+          .map((s) => ({
+            sessionKey: s.sessionKey,
+            courseId: s.courseId,
+            courseName: s.courseName,
+            reason: s.explanation || "Penyesuaian dari evaluasi mingguan.",
+          })),
+      };
+    } catch {
+      const fallback = adaptStudyPlan({
+        data: activeData.setup,
+        plan: currentPlan,
+        today,
+        evaluation,
+      });
+      nextPlan = fallback.plan;
+      sourceLabel = "mesin cadangan";
+    }
+
+    const persisted = await persistAdaptedPlan({
+      sourcePlanId: activeData.remotePlanId,
+      plan: nextPlan,
+    });
+    if (!persisted.ok) return persisted;
+
+    nextPlan.remoteId = persisted.remotePlanId;
+    setData({
+      ...activeData,
+      remotePlanId: persisted.remotePlanId ?? activeData.remotePlanId,
+      setup: { ...activeData.setup, studyPlan: nextPlan },
+    });
+
+    return {
+      ok: true,
+      message: `Rencanamu diperbarui oleh ${sourceLabel} berdasarkan evaluasi mingguan.`,
+    };
+  }
 
   function logout() {
     const supabase = createSupabaseBrowserClient();

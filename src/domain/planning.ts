@@ -6,7 +6,6 @@ export type PriorityWeights = {
   knowledgeGap: number;
   difficulty: number;
   urgency: number;
-  adaptation: number;
 };
 
 export type PriorityFactors = {
@@ -14,7 +13,6 @@ export type PriorityFactors = {
   knowledgeGap: number;
   difficulty: number;
   urgency: number;
-  adaptation: number;
 };
 
 export type PlanningSnapshot = {
