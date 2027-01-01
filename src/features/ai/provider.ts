@@ -49,7 +49,8 @@ export const llmScheduleInputSchema = z.object({
       }),
     )
     .min(1),
-    adaptationNote: z.string().optional(),
+  adaptationNote: z.string().optional(),
+  focusCourseId: z.string().optional(),
 });
 
 export type LlmScheduleInput = z.infer<typeof llmScheduleInputSchema>;
@@ -71,8 +72,51 @@ export type LlmScheduleResult = z.infer<typeof llmScheduleResultSchema>;
 const ENGLISH_WORDS =
   /\b(the|and|or|study|learn|learning|goal|method|because|you|your|this|with|from)\b/i;
 
-export function isNaturalIndonesian(value: string) {
-  return value.trim().length > 0 && !ENGLISH_WORDS.test(value);
+// Nama mata kuliah dan judul agenda boleh berbahasa Inggris, jadi tidak ikut diperiksa
+function removeKnownNames(value: string, names: string[]) {
+  return names.reduce(
+    (text, name) => text.toLowerCase().split(name.trim().toLowerCase()).join(" "),
+    value,
+  );
+}
+
+/**
+ * Memeriksa apakah jumlah sesi mengikuti urutan skor SAW. Hanya membandingkan urutan,
+ * tidak menghitung skor atau kuota baru.
+ */
+export function findPriorityProblem(
+  input: LlmScheduleInput,
+  sessions: StudySession[],
+): string | null {
+  const ranked = input.courses
+    .filter((course) => course.courseId !== input.focusCourseId)
+    .map((course) => ({
+      name: course.name,
+      score: course.priorityScore,
+      total: sessions.filter((session) => session.courseId === course.courseId).length,
+    }))
+    .sort((a, b) => b.score - a.score);
+
+  for (const [index, higher] of ranked.entries()) {
+    const lower = ranked
+      .slice(index + 1)
+      .find((course) => course.score < higher.score && course.total > higher.total);
+    if (lower) {
+      return `"${higher.name}" mendapat ${higher.total} sesi, padahal "${lower.name}" yang prioritasnya lebih rendah mendapat ${lower.total} sesi.`;
+    }
+  }
+
+  const [first, second] = ranked;
+  if (
+    first &&
+    second &&
+    first.score > second.score &&
+    first.total === second.total &&
+    sessions.length > input.courses.length
+  ) {
+    return `"${first.name}" adalah prioritas tertinggi, tetapi jumlah sesinya sama dengan "${second.name}".`;
+  }
+  return null;
 }
 
 // Memvalidasi pilihan LLM dan mengubahnya menjadi StudySession[] yang aman
@@ -84,6 +128,11 @@ export function validateAndBuildSessions(
   const slotById = new Map(input.availableSlots.map((slot) => [slot.slotId, slot]));
   const courseById = new Map(input.courses.map((course) => [course.courseId, course]));
   const factorByCourse = new Map(snapshot.courseFactors.map((factor) => [factor.courseId, factor]));
+
+  const knownNames = [
+    ...input.courses.map((course) => course.name),
+    ...input.upcomingEvents.map((event) => event.title),
+  ].filter((name) => name.trim().length > 0);
 
   const usedSlots = new Set<string>();
   const weeklyMinutes = new Map<number, number>();
@@ -101,14 +150,6 @@ export function validateAndBuildSessions(
     if (!course || !factor)
       return { ok: false, reason: `Mata kuliah ${item.courseId} tidak dikenal.` };
 
-    if (
-      !isNaturalIndonesian(item.studyMethod) ||
-      !isNaturalIndonesian(item.goal) ||
-      (item.explanation && !isNaturalIndonesian(item.explanation))
-    ) {
-      return { ok: false, reason: `Output LLM mengandung kata bahasa Inggris pada ${item.slotId}: "${item.studyMethod} | ${item.goal}"`, };
-    }
-
     const nextWeekTotal = (weeklyMinutes.get(slot.week) ?? 0) + slot.duration;
     if (nextWeekTotal > input.constraints.weeklyCapacityMinutes) {
     // Lewati slot berlebih di minggu ini tanpa membatalkan seluruh hasil LLM
@@ -125,7 +166,7 @@ export function validateAndBuildSessions(
     dailyMinutes.set(slot.date, nextDayTotal);
 
     const sessionKey = `session-${slot.date}-${slot.startTime.replace(":", "")}-${course.courseId}`;
-    sessions.push({
+    const session: StudySession = {
       id: sessionKey,
       sessionKey,
       courseId: course.courseId,
@@ -139,7 +180,17 @@ export function validateAndBuildSessions(
       studyMethod: item.studyMethod.trim(),
       studyGoal: item.goal.trim(),
       ...(item.explanation?.trim() ? { explanation: item.explanation.trim() } : {}),
-    });
+    };
+
+    // Teks berbahasa Inggris cukup diganti di sesi itu, jadwal dari LLM tetap dipakai
+    const isIndonesian = [item.studyMethod, item.goal, item.explanation ?? ""].every(
+      (text) => !ENGLISH_WORDS.test(removeKnownNames(text, knownNames)),
+    );
+    sessions.push(
+      isIndonesian
+        ? session
+        : { ...applyFallbackEnrichments([session])[0], explanation: undefined },
+    );
   }
 
   if (sessions.length === 0) 

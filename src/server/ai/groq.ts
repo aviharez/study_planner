@@ -42,13 +42,32 @@ export class GroqAiProvider {
     if (!process.env.GROQ_API_KEY) {
       throw new Error("GROQ_API_KEY belum tersedia di server.");
     }
-    this.client = new Groq({ apiKey: process.env.GROQ_API_KEY });
+    // Percobaan ulang diatur di requestValidSchedule supaya tidak melewati batas waktu server
+    this.client = new Groq({ apiKey: process.env.GROQ_API_KEY, maxRetries: 0 });
   }
 
-  async scheduleStudySessions(input: LlmScheduleInput): Promise<LlmScheduleResult> {
+  async scheduleStudySessions(
+    input: LlmScheduleInput,
+    options: { correction?: string; timeout?: number } = {},
+  ): Promise<LlmScheduleResult> {
     const safeInput = llmScheduleInputSchema.parse(input);
     const model = process.env.GROQ_MODEL || DEFAULT_MODEL;
     const isReasoningModel = model.includes("gpt-oss") || model.includes("qwen");
+
+    // Kirim hanya data slot yang dibutuhkan untuk memilih, supaya hemat token
+    const compactInput = {
+      ...safeInput,
+      availableSlots: safeInput.availableSlots.map(
+        ({ slotId, week, date, startTime, duration, period }) => ({
+          slotId,
+          week,
+          date,
+          startTime,
+          duration,
+          period,
+        }),
+      ),
+    };
 
     const requestPayload: Record<string, unknown> = {
       model,
@@ -61,21 +80,30 @@ export class GroqAiProvider {
             "1. Pilih HANYA slotId dari daftar availableSlots dan courseId dari daftar courses.\n" +
             "2. Setiap slotId hanya boleh dipakai maksimal SATU kali (tidak boleh dobel).\n" +
             "3. BATAS KERAS PER MINGGU: Untuk SETIAP minggu (week 1, 2, 3, dan 4 masing-masing secara terpisah), jumlah slotId yang kamu pilih TIDAK BOLEH melebihi maxSessionsPerWeek, dan total menit per tanggal tidak boleh melebihi dailyMaximumMinutes.\n" +
-            "4. PEMBAGIAN SLOT MENGIKUTI PRIORITAS SAW: saat mengisi slot setiap hari, dahulukan mata kuliah dengan priorityScore lebih tinggi. Dihitung selama 4 minggu, mata kuliah ber-priorityScore lebih tinggi harus mendapat sesi lebih banyak, dan mata kuliah ber-priorityScore paling rendah mendapat sesi paling sedikit. DILARANG membagi sesi sama rata jika priorityScore-nya berbeda. Setiap mata kuliah tetap mendapat minimal 1 sesi dalam 4 minggu, tetapi TIDAK wajib muncul setiap minggu. Jika sebuah mata kuliah memiliki upcomingEvents, utamakan mata kuliah itu pada slot sebelum tanggal agendanya.\n" +
+            "4. PEMBAGIAN SLOT MENGIKUTI PRIORITAS SAW: saat mengisi slot setiap hari, dahulukan mata kuliah dengan priorityScore lebih tinggi. Dihitung selama 4 minggu, mata kuliah ber-priorityScore lebih tinggi harus mendapat sesi lebih banyak, dan mata kuliah ber-priorityScore paling rendah mendapat sesi paling sedikit. Mata kuliah ber-priorityScore tertinggi harus memiliki jumlah sesi paling banyak. DILARANG membagi sesi sama rata jika priorityScore-nya berbeda. Sebelum menjawab, hitung jumlah sesi tiap mata kuliah dan pastikan urutannya sesuai priorityScore. Setiap mata kuliah tetap mendapat minimal 1 sesi dalam 4 minggu, tetapi TIDAK wajib muncul setiap minggu. Jika sebuah mata kuliah memiliki upcomingEvents, utamakan mata kuliah itu pada slot sebelum tanggal agendanya.\n" +
             "5. SEBARKAN sesi secara merata ke seluruh hari berbeda yang ada di availableSlots (jangan menumpuk di 1-2 hari awal minggu saja), utamakan slot yang period-nya cocok dengan focusPeriods, dan perhatikan activityDensity serta procrastination dalam mengatur kepadatan ritme.\n" +
-            "6. Tulis studyMethod dan goal sepenuhnya dalam Bahasa Indonesia yang alami. DILARANG memakai kata bahasa Inggris (seperti review, practice, active recall, study, learn, session, goal, method, and, or, the, with, for). Gunakan padanan Indonesia seperti 'Mengingat Aktif', 'Latihan Soal', 'Tinjau Ulang', 'Membuat Ringkasan'.\n" +
+            "6. Tulis studyMethod dan goal sepenuhnya dalam Bahasa Indonesia yang alami. DILARANG memakai kata bahasa Inggris (seperti review, practice, active recall, study, learn, session, goal, method, and, or, the, with, for). Gunakan padanan Indonesia seperti 'Mengingat Aktif', 'Latihan Soal', 'Tinjau Ulang', 'Membuat Ringkasan'. Pengecualian: nama mata kuliah dan judul agenda ditulis persis seperti di data, walaupun berbahasa Inggris.\n" +
             "7. ATURAN TUJUAN (goal): Buat goal yang bersifat GLOBAL/UMUM, netral, dan aplikatif sesuai metode belajarnya (contoh: 'Mengulang catatan pertemuan terakhir dan merangkum poin intinya' atau 'Mengerjakan latihan soal mandiri untuk menguji pemahaman materi'). DILARANG mengarang topik, bab, atau submateri spesifik dari nama mata kuliah. Hanya boleh menyebut agenda dari upcomingEvents jika tanggal sesi (date pada slotId) berada pada atau sebelum tanggal agenda tersebut (date <= event.date); jika agenda sudah lewat untuk tanggal sesi itu, JANGAN disebut.\n" +
-            "8. Jika ada adaptationNote, ikuti isinya: mata kuliah yang ingin lebih diperhatikan harus mendapat sesi lebih banyak daripada porsi biasanya, diambil dari mata kuliah ber-priorityScore rendah. Jumlah sesi per minggu tetap tidak boleh melebihi maxSessionsPerWeek.",
+            "8. Jika ada adaptationNote, ikuti isinya: mata kuliah yang ingin lebih diperhatikan (focusCourseId) harus mendapat sesi lebih banyak daripada porsi biasanya, diambil dari mata kuliah ber-priorityScore rendah. Jumlah sesi per minggu tetap tidak boleh melebihi maxSessionsPerWeek.",
         },
         {
           role: "user",
-          content: JSON.stringify(safeInput),
+          content: JSON.stringify(compactInput),
         },
+        ...(options.correction
+          ? [
+              {
+                role: "user",
+                content: `Jawabanmu sebelumnya belum sesuai: ${options.correction} Susun ulang seluruh jadwal dan perbaiki masalah itu.`,
+              },
+            ]
+          : []),
       ],
       temperature: 0.2,
       max_completion_tokens: Math.min(
         16000,
-        Math.max(4000, safeInput.constraints.maxSessionsPerWeek * 4 * 220),
+        // Termasuk token untuk proses berpikir model, jadi batas bawahnya dilonggarkan
+        Math.max(8000, safeInput.constraints.maxSessionsPerWeek * 4 * 220),
       ),
       response_format: {
         type: "json_schema",
@@ -94,7 +122,14 @@ export class GroqAiProvider {
 
     const response = (await this.client.chat.completions.create(
       requestPayload as unknown as Parameters<typeof this.client.chat.completions.create>[0],
-    )) as { choices?: Array<{ message?: { content?: string | null } }> };
+      options.timeout ? { timeout: options.timeout } : undefined,
+    )) as {
+      choices?: Array<{ finish_reason?: string; message?: { content?: string | null } }>;
+    };
+
+    if (response.choices?.[0]?.finish_reason === "length") {
+      throw new Error("Jawaban LLM terpotong karena batas token.");
+    }
 
     const content = response.choices?.[0]?.message?.content;
     if (typeof content !== "string") {

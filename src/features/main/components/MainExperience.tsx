@@ -96,6 +96,7 @@ export default function MainExperience({ view }: { view: MainView }) {
           preservedSessions: historical,
           capacityMultiplier: loadFactor,
           adaptationNote,
+          ...(evaluation.courseId ? { focusCourseId: evaluation.courseId } : {}),
         }),
       });
       const body = await res.json();
