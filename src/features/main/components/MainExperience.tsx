@@ -73,6 +73,15 @@ export default function MainExperience({ view }: { view: MainView }) {
       (s) => s.date < today || s.status !== "planned",
     );
 
+    const previousSessionCounts = Object.fromEntries(
+      activeData.setup.courses.map((course) => [
+        course.id,
+        currentPlan.sessions.filter(
+          (s) => s.courseId === course.id && s.date >= today && s.status === "planned",
+        ).length,
+      ]),
+    );
+
     let nextPlan = currentPlan;
     let sourceLabel = "AI";
 
@@ -96,6 +105,7 @@ export default function MainExperience({ view }: { view: MainView }) {
           preservedSessions: historical,
           capacityMultiplier: loadFactor,
           adaptationNote,
+          previousSessionCounts,
           ...(evaluation.courseId ? { focusCourseId: evaluation.courseId } : {}),
         }),
       });

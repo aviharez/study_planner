@@ -1,6 +1,6 @@
 import type { PlanningSnapshot, StudySession } from "@/domain/planning";
 import {
-  findPriorityProblem,
+  findPriorityProblems,
   validateAndBuildSessions,
   type LlmScheduleInput,
   type LlmScheduleResult,
@@ -38,7 +38,7 @@ export async function requestValidSchedule({
   sleep?: (ms: number) => Promise<void>;
 }): Promise<{ ok: true; sessions: StudySession[] } | { ok: false; reason: string }> {
   const deadline = now() + TIME_BUDGET_MS;
-  let usable: StudySession[] | null = null;
+  let usable: { sessions: StudySession[]; problemCount: number } | null = null;
   let correction: string | undefined;
   let reason = "LLM belum memberi jawaban.";
 
@@ -53,11 +53,13 @@ export async function requestValidSchedule({
       });
       const validated = validateAndBuildSessions(input, result, snapshot);
       if (validated.ok) {
-        const problem = findPriorityProblem(input, validated.sessions);
-        if (!problem) return validated;
-        // Masih bisa dipakai jika percobaan berikutnya gagal
-        usable = validated.sessions;
-        reason = problem;
+        const problems = findPriorityProblems(input, validated.sessions);
+        if (problems.length === 0) return validated;
+        // Masih bisa dipakai jika percobaan lain gagal, pilih yang masalahnya paling sedikit
+        if (!usable || problems.length <= usable.problemCount) {
+          usable = { sessions: validated.sessions, problemCount: problems.length };
+        }
+        reason = problems.join(" ");
       } else {
         reason = validated.reason;
       }
@@ -78,5 +80,5 @@ export async function requestValidSchedule({
     }
   }
 
-  return usable ? { ok: true, sessions: usable } : { ok: false, reason };
+  return usable ? { ok: true, sessions: usable.sessions } : { ok: false, reason };
 }

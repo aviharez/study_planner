@@ -14,18 +14,21 @@ export default function CoursesView({ data, onLogout }: { data: MainData; onLogo
   const factors = new Map(
     plan.prioritySnapshot.courseFactors.map((factor) => [factor.courseId, factor]),
   );
+  const rankedCourses = [...setup.courses].sort(
+    (a, b) => (factors.get(b.id)?.score ?? 0) - (factors.get(a.id)?.score ?? 0),
+  );
 
   return (
     <PageFrame view="mata-kuliah" onLogout={onLogout}>
       <header>
         <p className="text-sm font-semibold text-coral">Mata kuliah</p>
         <p className="mt-5 text-base text-ink/60">
-          Berikut adalah prioritas dari masing-masing mata kuliah.
+          Mata kuliah diurutkan dari prioritas tertinggi.
         </p>
       </header>
 
       <div className="mt-10 space-y-3">
-        {setup.courses.map((course) => {
+        {rankedCourses.map((course) => {
           const factor = factors.get(course.id);
           const event = setup.academicEvents
             .filter((item) => item.courseId === course.id && item.date >= today)
@@ -45,6 +48,7 @@ export default function CoursesView({ data, onLogout }: { data: MainData; onLogo
                   <span className="mt-2 block text-xl font-bold tracking-[-0.03em]">
                     {course.name}
                   </span>
+                  <span className="mt-1 block text-sm text-ink/55">{course.credits} SKS</span>
                 </span>
                 <ChevronRight
                   className="mt-1 shrink-0 transition group-open:rotate-90"
