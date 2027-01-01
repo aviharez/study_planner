@@ -80,6 +80,7 @@ const requestSchema = z.object({
   capacityMultiplier: z.number().min(0.5).max(1.25).optional(),
   adaptationNote: z.string().max(500).optional(),
   focusCourseId: z.string().optional(),
+  previousSessionCounts: z.record(z.string(), z.number().int().nonnegative()).optional(),
 });
 
 export async function POST(request: Request) {
@@ -200,6 +201,9 @@ export async function POST(request: Request) {
     availableSlots: slotsInfo.slots,
     ...(input.adaptationNote ? { adaptationNote: input.adaptationNote } : {}),
     ...(input.focusCourseId ? { focusCourseId: input.focusCourseId } : {}),
+    ...(input.previousSessionCounts
+      ? { previousSessionCounts: input.previousSessionCounts }
+      : {}),
   };
 
   try {

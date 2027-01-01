@@ -51,6 +51,8 @@ export const llmScheduleInputSchema = z.object({
     .min(1),
   adaptationNote: z.string().optional(),
   focusCourseId: z.string().optional(),
+  // Jumlah sesi mendatang per mata kuliah pada jadwal sebelum evaluasi
+  previousSessionCounts: z.record(z.string(), z.number().int().nonnegative()).optional(),
 });
 
 export type LlmScheduleInput = z.infer<typeof llmScheduleInputSchema>;
@@ -81,32 +83,36 @@ function removeKnownNames(value: string, names: string[]) {
 }
 
 /**
- * Memeriksa apakah jumlah sesi mengikuti urutan skor SAW. Hanya membandingkan urutan,
- * tidak menghitung skor atau kuota baru.
+ * Memeriksa apakah pembagian sesi mengikuti urutan skor SAW dan evaluasi mingguan.
+ * Hanya membandingkan jumlah sesi, tidak menghitung skor atau kuota baru.
  */
-export function findPriorityProblem(
-  input: LlmScheduleInput,
-  sessions: StudySession[],
-): string | null {
-  const ranked = input.courses
-    .filter((course) => course.courseId !== input.focusCourseId)
+export function findPriorityProblems(input: LlmScheduleInput, sessions: StudySession[]): string[] {
+  const problems: string[] = [];
+  const totals = input.courses
     .map((course) => ({
+      id: course.courseId,
       name: course.name,
       score: course.priorityScore,
       total: sessions.filter((session) => session.courseId === course.courseId).length,
     }))
     .sort((a, b) => b.score - a.score);
+  const focus = totals.find((course) => course.id === input.focusCourseId);
+  const ranked = totals.filter((course) => course !== focus);
+  const [first, second] = ranked;
 
+  // 1. Skor lebih tinggi tidak boleh mendapat sesi lebih sedikit
   for (const [index, higher] of ranked.entries()) {
     const lower = ranked
       .slice(index + 1)
       .find((course) => course.score < higher.score && course.total > higher.total);
     if (lower) {
-      return `"${higher.name}" mendapat ${higher.total} sesi, padahal "${lower.name}" yang prioritasnya lebih rendah mendapat ${lower.total} sesi.`;
+      problems.push(
+        `"${higher.name}" mendapat ${higher.total} sesi, padahal "${lower.name}" yang prioritasnya lebih rendah mendapat ${lower.total} sesi.`,
+      );
     }
   }
 
-  const [first, second] = ranked;
+  // 2. Prioritas tertinggi harus paling banyak
   if (
     first &&
     second &&
@@ -114,9 +120,40 @@ export function findPriorityProblem(
     first.total === second.total &&
     sessions.length > input.courses.length
   ) {
-    return `"${first.name}" adalah prioritas tertinggi, tetapi jumlah sesinya sama dengan "${second.name}".`;
+    problems.push(
+      `"${first.name}" adalah prioritas tertinggi, tetapi jumlah sesinya sama dengan "${second.name}".`,
+    );
   }
-  return null;
+
+  // 3. Mata kuliah yang ingin lebih diperhatikan minimal setara dengan prioritas teratas lainnya
+  if (focus && first && sessions.length > input.courses.length) {
+    const target = focus.score >= first.score ? first : (second ?? first);
+    if (focus.total < target.total) {
+      problems.push(
+        `"${focus.name}" ingin lebih diperhatikan, tetapi hanya mendapat ${focus.total} sesi. Jumlahnya minimal sama dengan "${target.name}", yaitu ${target.total} sesi.`,
+      );
+    }
+  }
+
+  // 4. Saat jadwal dikurangi, kurangi dulu mata kuliah yang prioritasnya lebih rendah
+  const previous = input.previousSessionCounts;
+  if (previous && first) {
+    const previousTotal = Object.values(previous).reduce((sum, total) => sum + total, 0);
+    const before = (id: string) => previous[id] ?? 0;
+    if (sessions.length < previousTotal && first.total < before(first.id)) {
+      const untouched = ranked.find(
+        (course) =>
+          course.score < first.score && course.total > 1 && course.total >= before(course.id),
+      );
+      if (untouched) {
+        problems.push(
+          `Jadwal dikurangi dengan memotong "${first.name}" dari ${before(first.id)} menjadi ${first.total} sesi, padahal "${untouched.name}" yang prioritasnya lebih rendah tidak dikurangi.`,
+        );
+      }
+    }
+  }
+
+  return problems;
 }
 
 // Memvalidasi pilihan LLM dan mengubahnya menjadi StudySession[] yang aman

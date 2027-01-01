@@ -135,3 +135,39 @@ test("nama matkul berbahasa Inggris aman, kalimat Inggris hanya diganti teksnya"
   assert.equal(english.corrections.length, 1);
   assert.doesNotMatch(english.result.sessions[0].studyGoal ?? "", /review the/i);
 });
+
+test("matkul yang ingin diperhatikan minimal setara prioritas kedua", async () => {
+  const value = await run(
+    [
+      answer(["pra", "pra", "pra", "ml", "ml", "bi"]),
+      answer(["pra", "pra", "pra", "bi", "bi", "ml"]),
+    ],
+    { focusCourseId: "bi" },
+  );
+  assert.equal(count(value, "bi"), 2);
+  assert.match(value.corrections[1] ?? "", /Bahasa Indonesia/);
+});
+
+test("saat jadwal dikurangi, prioritas tertinggi bukan yang pertama dipotong", async () => {
+  const previousSessionCounts = { pra: 5, ml: 2, bi: 2 };
+  const value = await run(
+    [
+      answer(["pra", "pra", "pra", "ml", "ml", "bi"]),
+      answer(["pra", "pra", "pra", "pra", "ml", "bi"]),
+    ],
+    {
+      previousSessionCounts,
+    },
+  );
+  assert.equal(count(value, "pra"), 4);
+  assert.match(value.corrections[1] ?? "", /dari 5 menjadi 3/);
+  const cutLowFirst = await run([answer(["pra", "pra", "pra", "pra", "ml", "bi"])], {
+    previousSessionCounts,
+  });
+  assert.equal(cutLowFirst.corrections.length, 1);
+});
+
+test("dari dua jawaban yang belum sempurna, dipilih yang masalahnya lebih sedikit", async () => {
+  const value = await run([answer(FLAT), answer(["bi", "bi", "bi", "ml", "ml", "pra"])]);
+  assert.equal(count(value, "pra"), 2);
+});
