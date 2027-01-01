@@ -85,10 +85,7 @@ useEffect(() => {
     <section className="mt-6 rounded-[1.75rem] border border-ink/10 bg-white/80 p-6 sm:p-8">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div>
-          <p className="text-sm font-semibold text-moss">Pengingat Belajar</p>
-          <h2 className="mt-2 text-2xl font-bold tracking-[-0.04em]">
-            Notifikasi Web Push
-          </h2>
+          <p className="text-sm font-semibold text-moss">Notifikasi</p>
           <p className="mt-2 max-w-xl text-sm leading-6 text-ink/60">
             Dapatkan pengingat sesi belajar dan agenda akademik langsung di browser perangkatmu,
             meskipun tab Study Planner sedang ditutup.
@@ -106,7 +103,7 @@ useEffect(() => {
 
       {!supported ? (
         <p className="mt-4 rounded-xl bg-sand p-3 text-sm text-ink/70">
-          Browser ini belum mendukung Web Push. Jika memakai iPhone/iPad, tambahkan Planity ke
+          Browser ini belum mendukung Web Push. Jika memakai iPhone/iPad, tambahkan Study Planner ke
           Home Screen terlebih dahulu agar notifikasi tersedia.
         </p>
       ) : (

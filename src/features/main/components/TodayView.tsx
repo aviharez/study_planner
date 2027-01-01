@@ -21,6 +21,9 @@ export default function TodayView({ data, onLogout }: { data: MainData; onLogout
   const agenda = [...setup.academicEvents]
     .filter((event) => event.date >= today)
     .sort((a, b) => a.date.localeCompare(b.date))[0];
+  const agendaCourse = agenda
+    ? setup.courses.find((course) => course.id === agenda.courseId)
+    : undefined;
 
   const hour = Number(
     new Intl.DateTimeFormat("en-US", {
@@ -86,8 +89,11 @@ export default function TodayView({ data, onLogout }: { data: MainData; onLogout
           {agenda ? (
             <>
               <p className="mt-3 text-lg font-bold">
-                {agenda.type} · {agenda.title}
+                {agenda.title ? `${agenda.type} · ${agenda.title}` : agenda.type}
               </p>
+              {agendaCourse && (
+                <p className="mt-1 text-sm font-semibold text-ink/80">{agendaCourse.name}</p>
+              )}
               <p className="mt-2 text-sm text-ink/60">
                 {formatDateId(agenda.date, setup.timezone, { day: "numeric", month: "long" })}
               </p>
