@@ -21,6 +21,7 @@ function isRecoveryUrl() {
 export default function AuthPanel({ onAuthenticated }: { onAuthenticated: () => void }) {
   const supabase = useMemo(() => createSupabaseBrowserClient(), []);
   const onAuthenticatedRef = useRef(onAuthenticated);
+  const suppressAutoAuthRef = useRef(false);
   const [mode, setMode] = useState<AuthMode>(() => {
   if (isRecoveryUrl()) return "atur-ulang";
   if (
@@ -59,7 +60,7 @@ export default function AuthPanel({ onAuthenticated }: { onAuthenticated: () => 
         setMessage("Buat kata sandi baru untuk akun kamu.");
         return;
       }
-      if (isRecoveryUrl()) return;
+      if (isRecoveryUrl() || suppressAutoAuthRef.current) return;
       if (session) onAuthenticatedRef.current();
     });
     return () => listener.subscription.unsubscribe();
@@ -88,21 +89,40 @@ export default function AuthPanel({ onAuthenticated }: { onAuthenticated: () => 
       setConfirmPassword("");
       return setMessage("Kata sandi sudah diperbarui. Silakan masuk kembali.");
     }
-    const result =
-      mode === "daftar"
-        ? await supabase.auth.signUp({
-            email,
-            password,
-            options: { emailRedirectTo: `${window.location.origin}/auth/callback` },
-          })
-        : await supabase.auth.signInWithPassword({ email, password });
+    if (mode === "daftar") {
+      suppressAutoAuthRef.current = true;
+      try {
+        const result = await supabase.auth.signUp({
+          email,
+          password,
+          options: { emailRedirectTo: `${window.location.origin}/auth/callback` },
+        });
+        if (result.error) {
+          setBusy(false);
+          return setMessage(mapAuthError(result.error));
+        }
+        if (result.data.session) {
+          await supabase.auth.signOut();
+        }
+        setBusy(false);
+        setMode("masuk");
+        setPassword("");
+        return setMessage(
+          result.data.session
+            ? "Pendaftaran berhasil. Silakan masuk."
+            : "Pendaftaran berhasil. Periksa email untuk konfirmasi.",
+        );
+      } finally {
+        suppressAutoAuthRef.current = false;
+      }
+    }
+
+    const result = await supabase.auth.signInWithPassword({ email, password });
     setBusy(false);
     if (result.error) {
       setMessage(mapAuthError(result.error));
     } else if (result.data.session) {
       onAuthenticated();
-    } else if (mode === "daftar") {
-      setMessage("Pendaftaran berhasil. Periksa email untuk konfirmasi.");
     }
   }
 
@@ -176,7 +196,16 @@ export default function AuthPanel({ onAuthenticated }: { onAuthenticated: () => 
           </label>
         )}
         {message && (
-          <p role="status" className="rounded-xl bg-coral/10 p-3 text-sm leading-5 text-ink">
+          <p
+            role="status"
+            className={`rounded-xl p-3 text-sm leading-5 ${
+              message.startsWith("Pendaftaran berhasil") ||
+              message.startsWith("Kata sandi sudah") ||
+              message.startsWith("Tautan untuk mengatur")
+                ? "bg-emerald-50 text-emerald-900"
+                : "bg-coral/10 text-ink"
+            }`}
+          >
             {message}
           </p>
         )}
