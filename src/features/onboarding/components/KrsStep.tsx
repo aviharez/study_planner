@@ -181,7 +181,7 @@ export default function KrsStep({ supabase, semesterId, onCompleted, onRejected 
           </div>
 
           <div className="mt-4 flex flex-wrap gap-2 text-xs text-ink/55">
-            <span className="rounded-full bg-sage/60 px-3 py-1.5">PDF sampai 10 MB</span>
+            <span className="rounded-full bg-sage/60 px-3 py-1.5">PDF, JPG, atau PNG · maksimal 10 MB</span>
           </div>
 
           {error && (
@@ -262,8 +262,8 @@ export default function KrsStep({ supabase, semesterId, onCompleted, onRejected 
         <div className="absolute bottom-8 right-8 h-28 w-28 rounded-full bg-coral/20 blur-2xl" />
         <div className="relative">
           <p className="text-sm font-semibold text-sage">Catatan:</p>
-          <h2 className="mt-5 max-w-md text-4xl font-bold leading-[0.98] tracking-[-0.06em] sm:text-5xl">
-            Download file KRS pada website Oasis v2 UTB
+          <h2 className="mt-5 max-w-md text-2xl font-bold leading-tight tracking-[-0.04em] sm:text-3xl">
+            Unduh file KRS di website Oasis v2 UTB
           </h2>
           <p className="mt-6 max-w-sm text-sm leading-6 text-cream/70">
             Kamu bisa memeriksa hasil KRS dengan mengedit, menghapus, atau menambahkan mata kuliah

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { LockKeyhole } from "lucide-react";
+import { Eye, EyeOff, LockKeyhole } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
 import { mapAuthError } from "./errors";
@@ -14,6 +14,15 @@ function isRecoveryUrl() {
   return (
     window.location.hash.includes("type=recovery") ||
     params.get("recovery") === "1"
+  );
+}
+
+function FieldError({ id, message }: { id: string; message?: string }) {
+  if (!message) return null;
+  return (
+    <p id={id} role="alert" className="mt-1.5 text-sm text-coral">
+      {message}
+    </p>
   );
 }
 
@@ -36,6 +45,12 @@ export default function AuthPanel({ onAuthenticated }: { onAuthenticated: () => 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState<{
+    email?: string;
+    password?: string;
+    confirm?: string;
+  }>({});
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState(() =>
     typeof window !== "undefined" &&
@@ -66,8 +81,30 @@ export default function AuthPanel({ onAuthenticated }: { onAuthenticated: () => 
     return () => listener.subscription.unsubscribe();
   }, [supabase]);
 
+  function changeMode(next: AuthMode) {
+    setMode(next);
+    setMessage("");
+    setFieldErrors({});
+  }
+
+  function validate() {
+    const errors: typeof fieldErrors = {};
+    if (mode !== "atur-ulang") {
+      if (!email.trim()) errors.email = "Email wajib diisi.";
+      else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()))
+        errors.email = "Format email belum benar. Contoh: nama@kampus.ac.id";
+    }
+    if (!password) errors.password = "Kata sandi wajib diisi.";
+    else if (password.length < 6) errors.password = "Kata sandi minimal 6 karakter.";
+    if (mode === "atur-ulang" && password !== confirmPassword)
+      errors.confirm = "Kata sandi baru belum sama.";
+    setFieldErrors(errors);
+    return Object.keys(errors).length === 0;
+  }
+
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!validate()) return setMessage("");
     if (!supabase) {
       setMessage("Layanan akun belum dikonfigurasi.");
       return;
@@ -75,10 +112,6 @@ export default function AuthPanel({ onAuthenticated }: { onAuthenticated: () => 
     setBusy(true);
     setMessage("");
     if (mode === "atur-ulang") {
-      if (password !== confirmPassword) {
-        setBusy(false);
-        return setMessage("Kata sandi baru belum sama.");
-      }
       const result = await supabase.auth.updateUser({ password });
       setBusy(false);
       if (result.error) return setMessage(mapAuthError(result.error));
@@ -146,54 +179,89 @@ export default function AuthPanel({ onAuthenticated }: { onAuthenticated: () => 
   return (
     <div className="rounded-[2rem] border border-ink/15 bg-cream/90 p-6 shadow-soft sm:p-8">
       <div className="flex items-center gap-3">
-        <div className="grid h-11 w-11 place-items-center rounded-2xl bg-[#56403A] text-cream">
+        <div className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-[#56403A] text-cream">
           <LockKeyhole size={19} />
         </div>
         <div>
-          <p className="text-s text-moss">
+          <h2 className="text-xl font-bold tracking-[-0.03em] text-moss">
+            {mode === "daftar"
+              ? "Daftar akun baru"
+              : mode === "masuk"
+                ? "Masuk ke akunmu"
+                : "Atur ulang kata sandi"}
+          </h2>
+          <p className="mt-1 text-sm text-moss/80">
             {supabase
               ? "Selamat Datang, mari susun jadwal belajar mandiri."
               : "Layanan akun belum dikonfigurasi di lingkungan ini."}
           </p>
         </div>
       </div>
-      <form onSubmit={submit} className="mt-6 space-y-4">
-        <label className="block text-sm font-semibold">
-          Email
-          <input
-            required={mode !== "atur-ulang"}
-            type="email"
-            value={email}
-            onChange={(event) => setEmail(event.target.value)}
-            placeholder="nama@kampus.ac.id"
-            className="mt-2 h-12 w-full rounded-xl border border-ink/15 bg-white px-4 text-base font-normal outline-none transition placeholder:text-ink/35 focus:border-moss"
-          />
-        </label>
-        <label className="block text-sm font-semibold">
-          {mode === "atur-ulang" ? "Kata sandi baru" : "Kata sandi"}
-          <input
-            required
-            minLength={6}
-            type="password"
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-            placeholder="Minimal 6 karakter"
-            className="mt-2 h-12 w-full rounded-xl border border-ink/15 bg-white px-4 text-base font-normal outline-none transition placeholder:text-ink/35 focus:border-moss"
-          />
-        </label>
-        {mode === "atur-ulang" && (
-          <label className="block text-sm font-semibold">
-            Ulangi kata sandi baru
+      <form onSubmit={submit} noValidate className="mt-6 space-y-4">
+        {mode !== "atur-ulang" && (
+          <div>
+            <label htmlFor="auth-email" className="block text-sm font-semibold">
+              Email
+            </label>
             <input
-              required
-              minLength={6}
-              type="password"
+              id="auth-email"
+              type="email"
+              autoComplete="email"
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+              aria-invalid={Boolean(fieldErrors.email)}
+              aria-describedby={fieldErrors.email ? "auth-email-error" : undefined}
+              placeholder="nama@kampus.ac.id"
+              className="mt-2 h-12 w-full rounded-xl border border-ink/15 bg-white px-4 text-base font-normal outline-none transition placeholder:text-ink/35 focus:border-moss"
+            />
+            <FieldError id="auth-email-error" message={fieldErrors.email} />
+          </div>
+        )}
+        <div>
+          <label htmlFor="auth-password" className="block text-sm font-semibold">
+            {mode === "atur-ulang" ? "Kata sandi baru" : "Kata sandi"}
+          </label>
+          <div className="relative">
+            <input
+              id="auth-password"
+              type={showPassword ? "text" : "password"}
+              autoComplete={mode === "masuk" ? "current-password" : "new-password"}
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              aria-invalid={Boolean(fieldErrors.password)}
+              aria-describedby={fieldErrors.password ? "auth-password-error" : undefined}
+              placeholder="Minimal 6 karakter"
+              className="mt-2 h-12 w-full rounded-xl border border-ink/15 bg-white px-4 text-base font-normal outline-none transition placeholder:text-ink/35 focus:border-moss pr-12"
+            />
+            <button
+              type="button"
+              onClick={() => setShowPassword((current) => !current)}
+              aria-label={showPassword ? "Sembunyikan kata sandi" : "Lihat kata sandi"}
+              className="absolute bottom-1 right-1 grid h-10 w-10 place-items-center rounded-lg text-ink/50 hover:text-ink"
+            >
+              {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+            </button>
+          </div>
+          <FieldError id="auth-password-error" message={fieldErrors.password} />
+        </div>
+        {mode === "atur-ulang" && (
+          <div>
+            <label htmlFor="auth-confirm" className="block text-sm font-semibold">
+              Ulangi kata sandi baru
+            </label>
+            <input
+              id="auth-confirm"
+              type={showPassword ? "text" : "password"}
+              autoComplete="new-password"
               value={confirmPassword}
               onChange={(event) => setConfirmPassword(event.target.value)}
+              aria-invalid={Boolean(fieldErrors.confirm)}
+              aria-describedby={fieldErrors.confirm ? "auth-confirm-error" : undefined}
               placeholder="Ulangi kata sandi"
               className="mt-2 h-12 w-full rounded-xl border border-ink/15 bg-white px-4 text-base font-normal outline-none transition placeholder:text-ink/35 focus:border-moss"
             />
-          </label>
+            <FieldError id="auth-confirm-error" message={fieldErrors.confirm} />
+          </div>
         )}
         {message && (
           <p
@@ -226,9 +294,7 @@ export default function AuthPanel({ onAuthenticated }: { onAuthenticated: () => 
       <div className="mt-5 flex flex-wrap items-center justify-between gap-2 text-sm">
         <button
           type="button"
-          onClick={() =>
-            setMode(mode === "atur-ulang" ? "masuk" : mode === "daftar" ? "masuk" : "daftar")
-          }
+          onClick={() => changeMode(mode === "masuk" ? "daftar" : "masuk")}
           className="font-semibold text-ink/65 underline-offset-4 hover:underline"
         >
           {mode === "atur-ulang"

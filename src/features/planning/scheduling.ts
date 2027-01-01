@@ -54,6 +54,7 @@ export type SchedulingInput = {
   snapshot: PlanningSnapshot;
   today: string | Date;
   preservedSessions?: StudySession[];
+  capacityMultiplier?: number;
   policy?: Partial<SchedulingPolicy>;
 };
 
@@ -154,6 +155,29 @@ function mergeAvailability(availability: TimeRange[]) {
   return merged;
 }
 
+// Waktu belajar yang benar-benar bisa dipakai: waktu tersedia dikurangi jam kuliah di hari yang sama
+export function removeClassConflicts(
+  availability: TimeRange[],
+  classSchedules: Record<string, TimeRange[]>,
+): TimeRange[] {
+  const classes = Object.values(classSchedules).flat();
+  return mergeAvailability(availability).flatMap((range) => {
+    const busy = classes
+      .filter((item) => item.day === range.day)
+      .map((item) => ({ start: minutes(item.start), end: minutes(item.end) }))
+      .filter((item) => Number.isFinite(item.start) && Number.isFinite(item.end));
+    return subtractBusyIntervals(
+      { start: minutes(range.start), end: minutes(range.end) },
+      busy,
+    ).map((piece, index) => ({
+      id: `${range.id}-${index}`,
+      day: range.day,
+      start: timeString(piece.start),
+      end: timeString(piece.end),
+    }));
+  });
+}
+
 export function resolveSchedulingPolicy(policy: Partial<SchedulingPolicy> = {}): SchedulingPolicy {
   return {
     ...DEFAULT_SCHEDULING_POLICY,
@@ -243,7 +267,8 @@ function createCandidates(
   const classes = Object.values(classSchedules).flat();
   const candidates: Candidate[] = [];
   const merged = mergeAvailability(availability);
-  const minimumUsefulSlot = 30;
+  // Batas bawah 30 menit, kecuali durasi fokus yang dipilih memang lebih pendek (25 menit)
+  const minimumUsefulSlot = Math.min(30, duration);
 
   for (let offset = 0; offset < horizonDays; offset += 1) {
     const date = addDays(start, offset);
@@ -313,7 +338,7 @@ export function buildValidStudySlots(input: {
     Math.max(15, Math.round(input.focusDuration / 5) * 5),
   );
   const capacity = calculateWeeklyCapacity(
-    input.availability,
+    removeClassConflicts(input.availability, input.classSchedules),
     input.activityDensity,
     input.procrastination,
     policy,
@@ -354,9 +379,19 @@ export function buildValidStudySlots(input: {
     period: periodAt(candidate.startTime),
   }));
 
+  // Kapasitas tidak boleh lebih besar dari total menit slot yang benar-benar ada dalam seminggu
+  const slotMinutesByWeek = new Map<number, number>();
+  for (const slot of slots) {
+    slotMinutesByWeek.set(slot.week, (slotMinutesByWeek.get(slot.week) ?? 0) + slot.duration);
+  }
+  const realWeeklyMinutes = Math.max(0, ...slotMinutesByWeek.values());
+
   return {
     planningPeriod: { start, end },
-    capacity,
+    capacity: {
+      ...capacity,
+      weeklyCapacityMinutes: Math.min(capacity.weeklyCapacityMinutes, realWeeklyMinutes),
+    },
     policy,
     slots,
   };
@@ -430,12 +465,18 @@ export function generateStudyPlan(input: SchedulingInput): StudyPlan {
     policy.maximumSessionDuration,
     Math.max(15, Math.round(input.focusDuration / 5) * 5),
   );
-  const capacity = calculateWeeklyCapacity(
-    input.availability,
+  const baseCapacity = calculateWeeklyCapacity(
+    removeClassConflicts(input.availability, input.classSchedules),
     input.activityDensity,
     input.procrastination,
     policy,
   );
+  const capacity = {
+    ...baseCapacity,
+    weeklyCapacityMinutes: Math.floor(
+      baseCapacity.weeklyCapacityMinutes * (input.capacityMultiplier ?? 1),
+    ),
+  };
   const courses = input.snapshot.courseFactors.filter((factor) =>
     input.courses.some((course) => course.id === factor.courseId),
   );

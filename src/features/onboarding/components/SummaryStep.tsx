@@ -6,7 +6,8 @@ import type { AcademicEvent, CourseEvaluation } from "@/domain/evaluation";
 import type { StudyPreferences } from "@/domain/preferences";
 import type { TimeRange } from "@/domain/schedule";
 import { calculateSawPriorities } from "@/features/planning/priority";
-import { dateInTimeZone, minutesBetween } from "@/lib/date";
+import { removeClassConflicts } from "@/features/planning/scheduling";
+import { dateInTimeZone, formatDateId, formatMinutesId, minutesBetween } from "@/lib/date";
 
 function SummaryCard({
   title,
@@ -41,10 +42,12 @@ type SummaryStepProps = {
   semester: string;
   timezone: string;
   courses: Course[];
+  classSchedules: Record<string, TimeRange[]>;
   availability: TimeRange[];
   preferences: StudyPreferences;
   evaluations: Record<string, CourseEvaluation>;
   academicEvents: AcademicEvent[];
+  error?: string;
   onEdit: (step: number) => void;
   onGenerate: () => void;
 };
@@ -53,15 +56,17 @@ export default function SummaryStep({
   semester,
   timezone,
   courses,
+  classSchedules,
   availability,
   preferences,
   evaluations,
   academicEvents,
+  error,
   onEdit,
   onGenerate,
 }: SummaryStepProps) {
   const totalCredits = courses.reduce((sum, course) => sum + course.credits, 0);
-  const availabilityMinutes = availability.reduce(
+  const availabilityMinutes = removeClassConflicts(availability, classSchedules).reduce(
     (sum, range) => sum + minutesBetween(range.start, range.end),
     0,
   );
@@ -81,7 +86,9 @@ export default function SummaryStep({
         { today },
     ).slice(0, 3);
 
-  const nearestEvent = [...academicEvents].sort((a, b) => a.date.localeCompare(b.date))[0];
+  const nearestEvent = academicEvents
+    .filter((event) => event.date >= today)
+    .sort((a, b) => a.date.localeCompare(b.date))[0];
 
   return (
     <div className="max-w-5xl">
@@ -118,7 +125,7 @@ export default function SummaryStep({
         <SummaryCard
           title="Waktu Tersedia"
           className="sm:col-span-2"
-          value={`${(availabilityMinutes / 60).toFixed(1)} jam per minggu`}
+          value={`${formatMinutesId(availabilityMinutes)} per minggu`}
           onEdit={() => onEdit(2)}
         />
 
@@ -151,10 +158,7 @@ export default function SummaryStep({
                 {nearestEvent.type} {nearestEvent.title && `· ${nearestEvent.title}`}
               </p>
               <p className="mt-2 text-sm text-ink/65">
-                {new Intl.DateTimeFormat("id-ID", {
-                  day: "numeric",
-                  month: "long",
-                }).format(new Date(nearestEvent.date))}
+                {formatDateId(nearestEvent.date, timezone, { day: "numeric", month: "long" })}
               </p>
             </>
           ) : (
@@ -170,6 +174,12 @@ export default function SummaryStep({
           </button>
         </div>
       </div>
+
+      {error && (
+        <p role="alert" className="mt-6 rounded-xl bg-coral/10 p-4 text-sm font-semibold text-coral">
+          {error}
+        </p>
+      )}
 
       <div className="mt-6 flex flex-col items-stretch justify-between gap-4 rounded-[1.5rem] bg-coral p-5 text-white sm:flex-row sm:items-center sm:p-6">
         <div>

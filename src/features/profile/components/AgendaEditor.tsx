@@ -111,6 +111,7 @@ export default function AgendaEditor({
                 Tanggal
                 <input
                   type="date"
+                  min={dateInTimeZone(new Date(), timezone)}
                   value={event.date}
                   onChange={(e) => updateEvent(event.id, { date: e.target.value })}
                   className="mt-1 h-10 w-full rounded-lg border border-ink/15 bg-cream px-2 text-sm font-normal"

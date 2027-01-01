@@ -134,6 +134,7 @@ export async function POST(request: Request) {
     snapshot,
     today: input.today,
     preservedSessions: preserved,
+    capacityMultiplier: input.capacityMultiplier,
   });
 
   const enrichedFallback = applyFallbackEnrichments(fallbackRaw.sessions);

@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect } from "react";
 import { ArrowLeft, ArrowRight, Check, LogOut } from "lucide-react";
 import { ONBOARDING_STEPS } from "../constants";
 import StepHeader from "./StepHeader";
@@ -8,6 +9,7 @@ import MotionLayer from "@/components/MotionLayer";
 type OnboardingShellProps = {
   step: number;
   canMove?: boolean;
+  hint?: string | null;
   onBack?: () => void;
   onNext?: () => void;
   onLogout: () => void;
@@ -17,11 +19,17 @@ type OnboardingShellProps = {
 export default function OnboardingShell({
   step,
   canMove = false,
+  hint,
   onBack,
   onNext,
   onLogout,
   children,
 }: OnboardingShellProps) {
+  // Setiap pindah langkah, mulai lagi dari atas halaman
+  useEffect(() => {
+    window.scrollTo({ top: 0 });
+  }, [step]);
+
   return (
     <main className="grain relative min-h-screen w-full max-w-full overflow-x-hidden px-4 py-5 sm:px-8 sm:py-7">
       <MotionLayer/>
@@ -47,10 +55,11 @@ export default function OnboardingShell({
         </header>
     
         {/* Barisan 6 Stepper */}
-        <div className="mt-10 flex gap-2 overflow-x-auto pb-1" aria-label="">
+        <div className="mt-10 flex gap-2 overflow-x-auto pb-1" aria-label="Langkah pengisian">
           {ONBOARDING_STEPS.map((label, index) => (
             <div
               key={label}
+              aria-current={index === step ? "step" : undefined}
               className={`flex shrink-0 items-center gap-2 text-xs font-semibold ${
                 index === step ? "text-ink" : index < step ? "text-moss" : "text-ink/35"
               }`}
@@ -71,6 +80,12 @@ export default function OnboardingShell({
             </div>
           ))}
         </div>
+
+        {step < ONBOARDING_STEPS.length - 1 && (
+          <p className="mt-3 text-xs text-ink/55 sm:hidden">
+            Berikutnya: {ONBOARDING_STEPS[step + 1]}
+          </p>
+        )}
 
         {/* Kartu Utama */}
         <section className="mt-10 rounded-[2rem] border border-ink/10 bg-cream/75 p-5 shadow-[0_20px_70px_rgba(23,37,31,.06)] sm:p-8 md:p-10">
@@ -96,11 +111,17 @@ export default function OnboardingShell({
                 </button>
               )}
 
-              <div className="flex items-center justify-between gap-3 sm:justify-end">
+              <div className="flex flex-col items-stretch gap-3 sm:flex-row sm:items-center sm:justify-end">
+                {!canMove && hint && (
+                  <p id="next-hint" role="status" className="max-w-md text-sm text-coral">
+                    {hint}
+                  </p>
+                )}
                 <button
                   type="button"
                   onClick={onNext}
                   disabled={!canMove}
+                  aria-describedby={!canMove && hint ? "next-hint" : undefined}
                   className="flex min-h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-moss px-5 font-semibold text-cream transition hover:bg-dark_b disabled:cursor-not-allowed disabled:opacity-35 sm:flex-none"
                 >
                   Lanjutkan

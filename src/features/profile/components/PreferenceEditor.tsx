@@ -18,6 +18,7 @@ import {
 import type { TimeRange } from "@/domain/schedule";
 import type { MainData, MainSetup } from "@/features/main/data";
 import { adaptStudyPlan } from "@/features/planning/adaption";
+import { isAcademicEventValid, validateSchedule } from "@/features/onboarding/validation";
 import { dateInTimeZone } from "@/lib/date";
 import { uid } from "@/lib/utils";
 import AgendaEditor from "./AgendaEditor";
@@ -59,6 +60,15 @@ export default function PreferenceEditor({
     update({ classSchedules: { ...draft.classSchedules, [courseId]: ranges } });
 
   async function save() {
+    const problem =
+      validateSchedule(draft.classSchedules, draft.availability) ??
+      (draft.academicEvents.every((event) => isAcademicEventValid(event, today))
+        ? null
+        : "Lengkapi judul dan tanggal agenda dulu. Tanggalnya tidak boleh sudah lewat.");
+    if (problem) {
+      setMessage(problem);
+      return;
+    }
     const changed = !samePreferences(data.setup, draft);
     setBusyMode("saving");
     const result = await savePreferences({
@@ -89,7 +99,7 @@ export default function PreferenceEditor({
         : [];
 
     let nextPlan: StudyPlan;
-    let sourceLabel = "LLM";
+    let sourceLabel = "AI";
 
     try {
       const res = await fetch("/api/ai/schedule", {
@@ -118,7 +128,7 @@ export default function PreferenceEditor({
       const body = await res.json();
       if (!res.ok || !body.ok) throw new Error("API gagal");
 
-      if (body.source !== "llm") sourceLabel = "mesin cadangan";
+      if (body.source !== "llm") sourceLabel = "sistem cadangan";
       nextPlan = {
         ...body.plan,
         id: `plan-${today}-${mode}`,
@@ -138,7 +148,7 @@ export default function PreferenceEditor({
         replanFuture: true,
       });
       nextPlan = { ...fallback.plan, changeSummary: [] };
-      sourceLabel = "mesin cadangan";
+      sourceLabel = "sistem cadangan";
     }
 
     const persisted = await persistAdaptedPlan({
