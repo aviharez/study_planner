@@ -90,13 +90,20 @@ export default function AuthPanel({ onAuthenticated }: { onAuthenticated: () => 
     }
     const result =
       mode === "daftar"
-        ? await supabase.auth.signUp({ email, password })
+        ? await supabase.auth.signUp({
+            email,
+            password,
+            options: { emailRedirectTo: `${window.location.origin}/auth/callback` },
+          })
         : await supabase.auth.signInWithPassword({ email, password });
     setBusy(false);
-    if (result.error) setMessage(mapAuthError(result.error));
-    else if (mode === "daftar")
+    if (result.error) {
+      setMessage(mapAuthError(result.error));
+    } else if (result.data.session) {
+      onAuthenticated();
+    } else if (mode === "daftar") {
       setMessage("Pendaftaran berhasil. Periksa email untuk konfirmasi.");
-    if (!result.error && mode === "masuk") onAuthenticated();
+    }
   }
 
   async function resetPassword() {
