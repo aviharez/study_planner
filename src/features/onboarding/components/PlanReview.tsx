@@ -20,7 +20,7 @@ export function PlanGenerating() {
       <div className="mt-8 space-y-3 rounded-2xl bg-cream p-5">
         <p className="flex items-center gap-3 text-sm text-ink/50">
           <span className="h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-coral border-t-transparent" />
-          Menyusun rekomendasi sesi belajar via LLM
+          Menyusun rekomendasi sesi belajar dengan AI, bisa sampai 1 menit
         </p>
       </div>
     </div>
@@ -63,7 +63,7 @@ export function PlanReady({
         </div>
         {source && (
           <span className="rounded-full bg-sage/70 px-3 py-1 text-xs font-semibold text-moss">
-            {source === "llm" ? "Disusun oleh LLM" : "Disusun oleh Jadwal Cadangan"}
+            {source === "llm" ? "Disusun oleh AI" : "Disusun oleh sistem cadangan"}
           </span>
         )}
       </div>

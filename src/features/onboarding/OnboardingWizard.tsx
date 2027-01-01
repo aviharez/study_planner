@@ -21,6 +21,12 @@ import OnboardingShell from "./components/OnboardingShell";
 import { PlanGenerating, PlanReady } from "./components/PlanReview";
 import ScheduleStep from "./components/ScheduleStep";
 import SummaryStep from "./components/SummaryStep";
+import {
+  validateCourses,
+  validateEvaluations,
+  validateSchedule,
+  type DraftEvaluations,
+} from "./validation";
 
 type KrsMeta = {
   krsFileName: string;
@@ -51,26 +57,47 @@ export default function OnboardingWizard({
   const [classSchedules, setClassSchedules] = useState<Record<string, TimeRange[]>>({});
   const [availability, setAvailability] = useState<TimeRange[]>([]);
   const [preferences, setPreferences] = useState<StudyPreferences>(defaultStudyPreferences);
-  const [evaluations, setEvaluation] = useState<Record<string, CourseEvaluation>>({});
+  const [evaluations, setEvaluation] = useState<DraftEvaluations>({});
   const [academicEvents, setAcademicEvents] = useState<AcademicEvent[]>([]);
   const [genStatus, setGenStatus] = useState<"idle" | "processing" | "ready">("idle");
   const [generatedPlan, setGeneratedPlan] = useState<StudyPlan | null>(null);
   const [planSource, setPlanSource] = useState<"llm" | "fallback" | null>(null);
   const [planWarning, setPlanWarning] = useState("");
   const [persisted, setPersisted] = useState(false);
+  const [generateError, setGenerateError] = useState("");
+  const today = dateInTimeZone(
+    new Date(),
+    Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
+  );
 
-  const canMove =
+  // Alasan tombol "Lanjutkan" belum aktif, null berarti langkah ini sudah lengkap
+  const stepProblem =
     step === 0
       ? courses.length > 0 && krsMeta?.krsExtraction.status === "completed"
+        ? null
+        : "Unggah KRS dulu untuk melanjutkan."
       : step === 1
-        ? courses.length > 0 && courses.every((c) => c.name.trim() && c.credits > 0)
+        ? validateCourses(courses)
         : step === 2
-          ? availability.length > 0
+          ? validateSchedule(classSchedules, availability)
           : step === 3
             ? preferences.focusPeriods.length > 0 && preferences.focusDuration > 0
+              ? null
+              : "Pilih minimal satu waktu fokus."
             : step === 4
-              ? courses.length > 0 && courses.every((course) => Boolean(evaluations[course.id]))
-              : true;
+              ? validateEvaluations(courses, evaluations, academicEvents, today)
+              : null;
+  const canMove = stepProblem === null;
+
+  // Buang jadwal, evaluasi, dan agenda milik mata kuliah yang sudah dihapus dari daftar
+  function dropRemovedCourseData() {
+    const ids = new Set(courses.map((course) => course.id));
+    const keep = <T,>(record: Record<string, T>) =>
+      Object.fromEntries(Object.entries(record).filter(([id]) => ids.has(id)));
+    setClassSchedules(keep);
+    setEvaluation(keep);
+    setAcademicEvents((events) => events.filter((event) => ids.has(event.courseId)));
+  }
 
   async function handleNext() {
     if (step === 0) {
@@ -81,6 +108,7 @@ export default function OnboardingWizard({
     if (!supabase || !semesterId || !userId) return;
 
     if (step === 1) {
+      dropRemovedCourseData();
       await updateSemesterSetupPayload(supabase, semesterId, userId, {
         step: 2,
         courses,
@@ -122,12 +150,20 @@ export default function OnboardingWizard({
 
   async function handleGeneratePlan() {
     if (!supabase || !semesterId || !userId) return;
+    const problem =
+      validateCourses(courses) ??
+      validateSchedule(classSchedules, availability) ??
+      validateEvaluations(courses, evaluations, academicEvents, today);
+    if (problem) {
+      setGenerateError(problem);
+      return;
+    }
     setGenStatus("processing");
+    setGenerateError("");
     setPlanWarning("");
     setPersisted(false);
 
     const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
-    const today = dateInTimeZone(new Date(), timezone);
     const planningStart = addDays(today, 1);
 
     try {
@@ -148,7 +184,7 @@ export default function OnboardingWizard({
       const data = await response.json();
       if (!response.ok || !data.ok) {
         setGenStatus("idle");
-        alert(data.message || "Gagal menyusun jadwal belajar.");
+        setGenerateError(data.message || "Jadwal belajar belum berhasil disusun. Coba lagi.");
         return;
       }
 
@@ -157,7 +193,7 @@ export default function OnboardingWizard({
       setPlanSource(data.source);
 
       if (data.source === "fallback") {
-        setPlanWarning("Jadwal disusun dengan mesin cadangan otomatis.");
+        setPlanWarning("Jadwal disusun oleh sistem cadangan karena AI belum memberi hasil.");
       }
 
       const setupPayload = {
@@ -195,7 +231,7 @@ export default function OnboardingWizard({
       setGenStatus("ready");
     } catch {
       setGenStatus("idle");
-      alert("Terjadi gangguan koneksi saat menyusun jadwal belajar. Coba lagi.");
+      setGenerateError("Terjadi gangguan koneksi saat menyusun jadwal belajar. Coba lagi.");
     }
   }
 
@@ -265,6 +301,7 @@ export default function OnboardingWizard({
     <OnboardingShell
       step={step}
       canMove={canMove}
+      hint={stepProblem}
       onBack={() => setStep((s) => Math.max(0, s - 1))}
       onNext={() => void handleNext()}
       onLogout={onLogout}
@@ -320,6 +357,7 @@ export default function OnboardingWizard({
       {step === 4 && (
         <EvaluationStep
           courses={courses}
+          today={today}
           evaluations={evaluations}
           academicEvents={academicEvents}
           onChangeEvaluations={setEvaluation}
@@ -332,10 +370,12 @@ export default function OnboardingWizard({
           semester={krsMeta?.semester || "Ganjil 2026/2027"}
           timezone={Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"}
           courses={courses}
+          classSchedules={classSchedules}
           availability={availability}
           preferences={preferences}
-          evaluations={evaluations}
+          evaluations={evaluations as Record<string, CourseEvaluation>}
           academicEvents={academicEvents}
+          error={generateError}
           onEdit={(targetStep) => setStep(targetStep)}
           onGenerate={() => void handleGeneratePlan()}
         />

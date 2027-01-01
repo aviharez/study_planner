@@ -8,7 +8,7 @@ export default function AuthLanding({ onAuthenticated }: { onAuthenticated: () =
   return (
     <main className="grain relative min-h-screen overflow-x-hidden px-5 py-6 sm:px-10 sm:py-8">
       <MotionLayer />
-      <div className="relative mx-auto grid min-h-[calc(100vh-3rem)] max-w-6xl items-center gap-10 lg:grid-cols-[1.05fr_.95fr]">
+      <div className="relative mx-auto grid min-h-[calc(100vh-3rem)] max-w-6xl content-start items-center gap-8 lg:content-center lg:gap-10 lg:grid-cols-[1.05fr_.95fr]">
         <div>
           <header className="mb-5 flex items-center gap-2 text-lg font-bold tracking-[-0.04em]">
             <span className="grid h-9 w-9 place-items-center rounded-xl text-cream">
@@ -23,8 +23,11 @@ export default function AuthLanding({ onAuthenticated }: { onAuthenticated: () =
             </span>{" "}
             jadwal <span data-reveal-word>belajar yang</span> proporsional
           </h1>
-          <div className="mt-6 h-7" aria-hidden="true" />
-          <div className="mt-8" aria-hidden="true" />
+          <ul className="mt-6 max-w-md space-y-2 text-base leading-7 text-ink/70">
+            <li>Unggah KRS, mata kuliah dan SKS terbaca otomatis.</li>
+            <li>Isi waktu luang dan tingkat pemahamanmu.</li>
+            <li>Dapatkan jadwal belajar 4 minggu sesuai prioritas mata kuliah.</li>
+          </ul>
         </div>
         <div>
           <AuthPanel onAuthenticated={onAuthenticated} />

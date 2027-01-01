@@ -3,38 +3,35 @@
 import { useState } from "react";
 import { ArrowLeft, ArrowRight, Plus, Trash2 } from "lucide-react";
 import type { Course } from "@/domain/course";
-import {
-  ACADEMIC_EVENT_TYPES,
-  type AcademicEvent,
-  type CourseEvaluation,
-} from "@/domain/evaluation";
+import { ACADEMIC_EVENT_TYPES, type AcademicEvent } from "@/domain/evaluation";
 import { uid } from "@/lib/utils";
+import { isEvaluationComplete, validateAcademicEvent, type DraftEvaluations } from "../validation";
 
 type EvaluationStepProps = {
   courses: Course[];
-  evaluations: Record<string, CourseEvaluation>;
+  today: string;
+  evaluations: DraftEvaluations;
   academicEvents: AcademicEvent[];
-  onChangeEvaluations: (next: Record<string, CourseEvaluation>) => void;
+  onChangeEvaluations: (next: DraftEvaluations) => void;
   onChangeAcademicEvents: (next: AcademicEvent[]) => void;
 };
 
 export default function EvaluationStep({
   courses,
+  today,
   evaluations,
   academicEvents,
   onChangeEvaluations,
   onChangeAcademicEvents,
 }: EvaluationStepProps) {
   const [courseIndex, setCourseIndex] = useState(0);
-  const [showEventNotice, setShowEventNotice] = useState(false);
+  const [removedFrom, setRemovedFrom] = useState<string | null>(null);
 
   const course = courses[courseIndex];
-  const evaluation = course
-    ? (evaluations[course.id] ?? { understanding: 3, difficulty: 3 })
-    : null;
+  const evaluation = course ? evaluations[course.id] : undefined;
 
   function updateEvaluation(key: "understanding" | "difficulty", value: number) {
-    if (!course || !evaluation) return;
+    if (!course) return;
     onChangeEvaluations({
       ...evaluations,
       [course.id]: { ...evaluation, [key]: value },
@@ -48,12 +45,12 @@ export default function EvaluationStep({
       courseId: course.id,
       type: "Tugas",
       title: "",
-      date: new Date().toISOString().slice(0, 10),
+      date: today,
       importance: 3,
       notes: "",
     };
     onChangeAcademicEvents([...academicEvents, event]);
-    setShowEventNotice(true);
+    setRemovedFrom(null);
   }
 
   function updateEvent(id: string, patch: Partial<AcademicEvent>) {
@@ -62,9 +59,7 @@ export default function EvaluationStep({
     );
   }
 
-  const courseEvents = course
-    ? academicEvents.filter((event) => event.courseId === course.id)
-    : [];
+  const courseEvents = course ? academicEvents.filter((event) => event.courseId === course.id) : [];
 
   return (
     <div className="max-w-5xl">
@@ -95,7 +90,7 @@ export default function EvaluationStep({
                   className={`h-2 flex-1 rounded-full ${
                     index === courseIndex
                       ? "bg-coral"
-                      : evaluations[item.id]
+                      : isEvaluationComplete(evaluations[item.id])
                         ? "bg-cream/60"
                         : "bg-cream/20"
                   }`}
@@ -107,7 +102,9 @@ export default function EvaluationStep({
           {/* Kanan: Rating & Agenda */}
           <div className="space-y-5">
             <section className="rounded-[1.5rem] border border-ink/15 bg-white/70 p-5 sm:p-7">
-              <h2 className="text-lg font-bold">Seberapa paham kamu dengan materi mata kuliah ini?</h2>
+              <h2 className="text-lg font-bold">
+                Seberapa paham kamu dengan materi mata kuliah ini?
+              </h2>
               <div className="mt-3 flex justify-between text-xs text-ink/50">
                 <span>Sangat tidak paham</span>
                 <span>Sangat paham</span>
@@ -118,6 +115,7 @@ export default function EvaluationStep({
                     type="button"
                     key={value}
                     onClick={() => updateEvaluation("understanding", value)}
+                    aria-pressed={evaluation?.understanding === value}
                     className={`h-12 rounded-xl border text-sm font-bold ${
                       evaluation?.understanding === value
                         ? "border-moss bg-moss text-white"
@@ -131,7 +129,9 @@ export default function EvaluationStep({
             </section>
 
             <section className="rounded-[1.5rem] border border-ink/15 bg-white/70 p-5 sm:p-7">
-              <h2 className="text-lg font-bold">Menurutmu, seberapa sulit materi pada mata kuliah ini?</h2>
+              <h2 className="text-lg font-bold">
+                Menurutmu, seberapa sulit materi pada mata kuliah ini?
+              </h2>
               <div className="mt-3 flex justify-between text-xs text-ink/50">
                 <span>Sangat mudah</span>
                 <span>Sangat sulit</span>
@@ -142,6 +142,7 @@ export default function EvaluationStep({
                     type="button"
                     key={value}
                     onClick={() => updateEvaluation("difficulty", value)}
+                    aria-pressed={evaluation?.difficulty === value}
                     className={`h-12 rounded-xl border text-sm font-bold ${
                       evaluation?.difficulty === value
                         ? "border-moss bg-moss text-white"
@@ -167,86 +168,97 @@ export default function EvaluationStep({
                 </button>
               </div>
 
-              {courseEvents.map((event) => (
-                <div
-                  key={event.id}
-                  className="mt-4 grid gap-2 rounded-xl border border-ink/10 bg-cream/70 p-3 sm:grid-cols-2"
-                >
-                  <label className="text-xs font-semibold text-ink/60">
-                    Jenis
-                    <select
-                      value={event.type}
-                      onChange={(e) =>
-                        updateEvent(event.id, {
-                          type: e.target.value as AcademicEvent["type"],
-                        })
-                      }
-                      className="mt-1 h-10 w-full rounded-lg border border-ink/15 bg-white px-2 text-sm"
-                    >
-                      {ACADEMIC_EVENT_TYPES.map((type) => (
-                        <option key={type}>{type}</option>
-                      ))}
-                    </select>
-                  </label>
-
-                  <label className="text-xs font-semibold text-ink/60">
-                    Judul
-                    <input
-                      value={event.title}
-                      onChange={(e) => updateEvent(event.id, { title: e.target.value })}
-                      placeholder="Contoh: UTS bab 1–4"
-                      className="mt-1 h-10 w-full rounded-lg border border-ink/15 bg-white px-2 text-sm"
-                    />
-                  </label>
-
-                  <label className="text-xs font-semibold text-ink/60">
-                    Tanggal
-                    <input
-                      type="date"
-                      value={event.date}
-                      onChange={(e) => updateEvent(event.id, { date: e.target.value })}
-                      className="mt-1 h-10 w-full rounded-lg border border-ink/15 bg-white px-2 text-sm"
-                    />
-                  </label>
-
-                  <label className="text-xs font-semibold text-ink/60">
-                    Tingkat kepentingan
-                    <select
-                      value={event.importance}
-                      onChange={(e) =>
-                        updateEvent(event.id, {
-                          importance: Number(e.target.value) as AcademicEvent["importance"],
-                        })
-                      }
-                      className="mt-1 h-10 w-full rounded-lg border border-ink/15 bg-white px-2 text-sm"
-                    >
-                      {[1, 2, 3, 4, 5].map((value) => (
-                        <option key={value} value={value}>
-                          {value} dari 5
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-
-                  <button
-                    type="button"
-                    onClick={() =>
-                      onChangeAcademicEvents(
-                        academicEvents.filter((item) => item.id !== event.id),
-                      )
-                    }
-                    className="flex h-9 items-center gap-2 text-xs font-semibold text-coral sm:col-span-2"
+              {courseEvents.map((event) => {
+                const problems = validateAcademicEvent(event, today);
+                return (
+                  <div
+                    key={event.id}
+                    className="mt-4 grid gap-2 rounded-xl border border-ink/10 bg-cream/70 p-3 sm:grid-cols-2"
                   >
-                    <Trash2 size={14} />
-                    Hapus agenda
-                  </button>
-                </div>
-              ))}
+                    <label className="text-xs font-semibold text-ink/60">
+                      Jenis
+                      <select
+                        value={event.type}
+                        onChange={(e) =>
+                          updateEvent(event.id, {
+                            type: e.target.value as AcademicEvent["type"],
+                          })
+                        }
+                        className="mt-1 h-10 w-full rounded-lg border border-ink/15 bg-white px-2 text-sm"
+                      >
+                        {ACADEMIC_EVENT_TYPES.map((type) => (
+                          <option key={type}>{type}</option>
+                        ))}
+                      </select>
+                    </label>
 
-              {showEventNotice && courseEvents.length === 0 && (
-                <p className="mt-2 text-sm text-ink/50">
-                  Agenda dihapus.
-                </p>
+                    <label className="text-xs font-semibold text-ink/60">
+                      Judul
+                      <input
+                        value={event.title}
+                        onChange={(e) => updateEvent(event.id, { title: e.target.value })}
+                        placeholder="Contoh: UTS bab 1–4"
+                        aria-invalid={Boolean(problems.title)}
+                        className="mt-1 h-10 w-full rounded-lg border border-ink/15 bg-white px-2 text-sm"
+                      />
+                      {problems.title && (
+                        <span className="mt-1 block text-coral">{problems.title}</span>
+                      )}
+                    </label>
+
+                    <label className="text-xs font-semibold text-ink/60">
+                      Tanggal
+                      <input
+                        type="date"
+                        min={today}
+                        value={event.date}
+                        onChange={(e) => updateEvent(event.id, { date: e.target.value })}
+                        aria-invalid={Boolean(problems.date)}
+                        className="mt-1 h-10 w-full rounded-lg border border-ink/15 bg-white px-2 text-sm"
+                      />
+                      {problems.date && (
+                        <span className="mt-1 block text-coral">{problems.date}</span>
+                      )}
+                    </label>
+
+                    <label className="text-xs font-semibold text-ink/60">
+                      Tingkat kepentingan
+                      <select
+                        value={event.importance}
+                        onChange={(e) =>
+                          updateEvent(event.id, {
+                            importance: Number(e.target.value) as AcademicEvent["importance"],
+                          })
+                        }
+                        className="mt-1 h-10 w-full rounded-lg border border-ink/15 bg-white px-2 text-sm"
+                      >
+                        {[1, 2, 3, 4, 5].map((value) => (
+                          <option key={value} value={value}>
+                            {value} dari 5
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onChangeAcademicEvents(
+                          academicEvents.filter((item) => item.id !== event.id),
+                        );
+                        setRemovedFrom(course.id);
+                      }}
+                      className="flex h-9 items-center gap-2 text-xs font-semibold text-coral sm:col-span-2"
+                    >
+                      <Trash2 size={14} />
+                      Hapus agenda
+                    </button>
+                  </div>
+                );
+              })}
+
+              {removedFrom === course.id && courseEvents.length === 0 && (
+                <p className="mt-2 text-sm text-ink/50">Agenda dihapus.</p>
               )}
             </section>
 

@@ -3,13 +3,16 @@ import { z } from "zod";
 import type { StudyPlan, StudySession } from "@/domain/planning";
 import {
   applyFallbackEnrichments,
-  validateAndBuildSessions,
   type LlmScheduleInput,
 } from "@/features/ai/provider";
+import { requestValidSchedule } from "@/features/ai/request";
 import { buildPlanningSnapshot } from "@/features/planning/priority";
 import { buildValidStudySlots, generateStudyPlan } from "@/features/planning/scheduling";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { GroqAiProvider } from "@/server/ai/groq";
+
+// Cukup untuk dua percobaan ke LLM
+export const maxDuration = 60;
 
 const requestSchema = z.object({
   today: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
@@ -76,6 +79,7 @@ const requestSchema = z.object({
   preservedSessions: z.array(z.record(z.string(),z.unknown())).optional(),
   capacityMultiplier: z.number().min(0.5).max(1.25).optional(),
   adaptationNote: z.string().max(500).optional(),
+  focusCourseId: z.string().optional(),
 });
 
 export async function POST(request: Request) {
@@ -134,6 +138,7 @@ export async function POST(request: Request) {
     snapshot,
     today: input.today,
     preservedSessions: preserved,
+    capacityMultiplier: input.capacityMultiplier,
   });
 
   const enrichedFallback = applyFallbackEnrichments(fallbackRaw.sessions);
@@ -194,11 +199,16 @@ export async function POST(request: Request) {
     },
     availableSlots: slotsInfo.slots,
     ...(input.adaptationNote ? { adaptationNote: input.adaptationNote } : {}),
+    ...(input.focusCourseId ? { focusCourseId: input.focusCourseId } : {}),
   };
 
   try {
-    const llmResult = await new GroqAiProvider().scheduleStudySessions(llmInput);
-    const validated = validateAndBuildSessions(llmInput, llmResult, snapshot);
+    const provider = new GroqAiProvider();
+    const validated = await requestValidSchedule({
+      input: llmInput,
+      snapshot,
+      call: (options) => provider.scheduleStudySessions(llmInput, options),
+    });
 
     if (!validated.ok) {
       console.warn("[AI Schedule Fallback]:", validated.reason);

@@ -4,13 +4,16 @@ import { useState } from "react";
 import { BookOpen, Pencil, Plus, Trash2, X } from "lucide-react";
 import type { Course, KrsExtractionMetadata } from "@/domain/course";
 import { uid } from "@/lib/utils";
+import { MAX_COURSE_CREDITS, validateCourse } from "../validation";
 
 function CourseForm({
   course,
+  courses,
   onSave,
   onCancel,
 }: {
   course?: Course;
+  courses: Course[];
   onSave: (course: Course) => void;
   onCancel: () => void;
 }) {
@@ -21,6 +24,20 @@ function CourseForm({
       credits: 3,
     },
   );
+  const [credits, setCredits] = useState(String(draft.credits));
+  const [error, setError] = useState<string | null>(null);
+
+  function save() {
+    const next: Course = {
+      ...draft,
+      name: draft.name.trim(),
+      credits: Number(credits),
+      needsVerification: false,
+    };
+    const problem = validateCourse(next, courses);
+    setError(problem);
+    if (!problem) onSave(next);
+  }
 
   return (
     <div className="rounded-2xl border border-coral/30 bg-coral/5 p-4">
@@ -37,25 +54,17 @@ function CourseForm({
           SKS
           <input
             min={1}
-            max={12}
+            max={MAX_COURSE_CREDITS}
             type="number"
-            value={draft.credits}
-            onChange={(event) => setDraft({ ...draft, credits: Number(event.target.value) })}
+            value={credits}
+            onChange={(event) => setCredits(event.target.value)}
             className="mt-1 h-11 w-full rounded-lg border border-ink/15 bg-white px-3 text-sm"
           />
         </label>
         <div className="flex items-end gap-2">
           <button
             type="button"
-            onClick={() =>
-              draft.name.trim() &&
-              draft.credits > 0 &&
-              onSave({
-                ...draft,
-                name: draft.name.trim(),
-                needsVerification: false,
-              })
-            }
+            onClick={save}
             className="h-11 rounded-lg bg-moss px-4 text-sm font-semibold text-cream"
           >
             Simpan
@@ -70,6 +79,11 @@ function CourseForm({
           </button>
         </div>
       </div>
+      {error && (
+        <p role="alert" className="mt-3 text-sm font-semibold text-coral">
+          {error}
+        </p>
+      )}
     </div>
   );
 }
@@ -87,6 +101,7 @@ export default function CoursesStep({
 }: CoursesStepProps) {
   const [editing, setEditing] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
+  const [removed, setRemoved] = useState<{ course: Course; index: number } | null>(null);
 
   const totalCredits = courses.reduce((sum, course) => sum + course.credits, 0);
 
@@ -97,6 +112,20 @@ export default function CoursesStep({
     onChangeCourses(next);
     setEditing(null);
     setAdding(false);
+    setRemoved(null);
+  }
+
+  function removeCourse(course: Course) {
+    setRemoved({ course, index: courses.findIndex((item) => item.id === course.id) });
+    onChangeCourses(courses.filter((item) => item.id !== course.id));
+  }
+
+  function undoRemove() {
+    if (!removed) return;
+    const next = [...courses];
+    next.splice(removed.index, 0, removed.course);
+    onChangeCourses(next);
+    setRemoved(null);
   }
 
   return (
@@ -123,7 +152,12 @@ export default function CoursesStep({
             className={`p-5 sm:p-6 ${course.needsVerification ? "bg-coral/5" : ""}`}
           >
             {editing === course.id ? (
-              <CourseForm course={course} onSave={saveCourse} onCancel={() => setEditing(null)} />
+              <CourseForm
+                course={course}
+                courses={courses}
+                onSave={saveCourse}
+                onCancel={() => setEditing(null)}
+              />
             ) : (
               <div className="flex items-center gap-4">
                 <div
@@ -149,9 +183,7 @@ export default function CoursesStep({
                 </button>
                 <button
                   type="button"
-                  onClick={() =>
-                    onChangeCourses(courses.filter((item) => item.id !== course.id))
-                  }
+                  onClick={() => removeCourse(course)}
                   aria-label={`Hapus ${course.name}`}
                   className="grid h-10 w-10 place-items-center rounded-lg text-ink/40 hover:bg-coral/10 hover:text-coral"
                 >
@@ -164,10 +196,26 @@ export default function CoursesStep({
 
         {adding && (
           <div className="p-5">
-            <CourseForm onSave={saveCourse} onCancel={() => setAdding(false)} />
+            <CourseForm courses={courses} onSave={saveCourse} onCancel={() => setAdding(false)} />
           </div>
         )}
       </div>
+
+      {removed && (
+        <div
+          role="status"
+          className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-sand p-3 text-sm"
+        >
+          <span>{removed.course.name} dihapus.</span>
+          <button
+            type="button"
+            onClick={undoRemove}
+            className="min-h-9 rounded-lg px-3 font-semibold text-moss underline underline-offset-4"
+          >
+            Urungkan
+          </button>
+        </div>
+      )}
 
       <div className="mt-5 flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-moss p-5 text-cream">
         <p className="font-semibold">

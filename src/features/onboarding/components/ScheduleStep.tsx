@@ -4,8 +4,10 @@ import { CalendarDays, Clock3, Plus } from "lucide-react";
 import TimeRangeEditor from "@/components/TimeRangeEditor";
 import type { Course } from "@/domain/course";
 import type { TimeRange } from "@/domain/schedule";
-import { minutesBetween } from "@/lib/date";
+import { removeClassConflicts } from "@/features/planning/scheduling";
+import { formatMinutesId, minutesBetween } from "@/lib/date";
 import { uid } from "@/lib/utils";
+import { findClassConflicts, validateTimeRange } from "../validation";
 
 function makeRange(day: string, start = "19:00", end = "20:30"): TimeRange {
   return { id: uid("range"), day, start, end };
@@ -34,6 +36,7 @@ export default function ScheduleStep({
             makeRange("Selasa", "19:00", "21:00"),
             makeRange("Rabu", "19:00", "21:00"),
             makeRange("Kamis", "19:00", "21:00"),
+            makeRange("Jumat", "19:00", "21:00"),
           ]
         : [makeRange("Sabtu", "09:00", "12:00"), makeRange("Minggu", "09:00", "12:00")],
     );
@@ -43,9 +46,12 @@ export default function ScheduleStep({
     onChangeClassSchedules({ ...classSchedules, [courseId]: ranges });
   };
 
-  const totalWeeklyHours = Math.round(
-    availability.reduce((sum, range) => sum + minutesBetween(range.start, range.end), 0) / 60,
-  );
+  const sumMinutes = (ranges: TimeRange[]) =>
+    ranges.reduce((sum, range) => sum + minutesBetween(range.start, range.end), 0);
+  const validAvailability = availability.filter((range) => validateTimeRange(range) === null);
+  const usableMinutes = sumMinutes(removeClassConflicts(validAvailability, classSchedules));
+  const blockedMinutes = sumMinutes(removeClassConflicts(validAvailability, {})) - usableMinutes;
+  const classConflicts = findClassConflicts(courses, classSchedules);
 
   return (
     <div className="max-w-5xl">
@@ -65,6 +71,18 @@ export default function ScheduleStep({
             </div>
             <CalendarDays className="text-coral" size={24} />
           </div>
+
+          {classConflicts.length > 0 && (
+            <div role="status" className="mt-5 rounded-xl bg-coral/10 p-3 text-sm leading-6">
+              <p className="font-semibold text-coral">Ada jadwal kuliah yang bentrok:</p>
+              <ul className="list-disc pl-5">
+                {classConflicts.map((conflict, index) => (
+                  <li key={`${conflict}-${index}`}>{conflict}</li>
+                ))}
+              </ul>
+              <p className="mt-1">Periksa lagi hari dan jamnya.</p>
+            </div>
+          )}
 
           <div className="mt-6 space-y-4">
             {courses.map((course) => (
@@ -146,7 +164,13 @@ export default function ScheduleStep({
 
           <div className="mt-6 rounded-2xl bg-sage/50 p-4 text-sm text-ink/70">
             <p className="font-semibold text-moss">Waktu yang kamu pilih</p>
-            <p className="mt-1">{totalWeeklyHours} jam per minggu tersedia untuk diatur.</p>
+            <p className="mt-1">{formatMinutesId(usableMinutes)} per minggu tersedia untuk diatur.</p>
+            {blockedMinutes > 0 && (
+              <p className="mt-1 text-coral">
+                {formatMinutesId(blockedMinutes)} tidak dihitung karena bentrok dengan jadwal
+                kuliah.
+              </p>
+            )}
           </div>
         </section>
       </div>

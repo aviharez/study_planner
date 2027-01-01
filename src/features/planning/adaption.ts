@@ -60,6 +60,38 @@ export type AdaptationInput = {
   replanFuture?: boolean;
 };
 
+/** Menjelaskan perubahan jumlah sesi mendatang, supaya efek evaluasi terlihat oleh mahasiswa. */
+export function describePlanChange(
+  before: StudySession[],
+  after: StudySession[],
+  courses: Array<{ id: string; name: string }>,
+  today: string,
+) {
+  const upcoming = (sessions: StudySession[], courseId?: string) =>
+    sessions.filter(
+      (session) =>
+        session.date >= today &&
+        session.status === "planned" &&
+        (!courseId || session.courseId === courseId),
+    ).length;
+
+  const totalBefore = upcoming(before);
+  const totalAfter = upcoming(after);
+  const total =
+    totalBefore === totalAfter
+      ? `Jumlah sesi ke depan tetap ${totalAfter}.`
+      : `Jumlah sesi ke depan berubah dari ${totalBefore} menjadi ${totalAfter}.`;
+  const details = courses
+    .map((course) => ({
+      name: course.name,
+      from: upcoming(before, course.id),
+      to: upcoming(after, course.id),
+    }))
+    .filter((item) => item.from !== item.to)
+    .map((item) => `${item.name} ${item.from} → ${item.to}`);
+  return details.length > 0 ? `${total} Rinciannya: ${details.join(", ")}.` : total;
+}
+
 function clamp(value: number, min = 0, max = 1) {
   return Math.max(min, Math.min(max, Number.isFinite(value) ? value : min));
 }

@@ -36,11 +36,19 @@ export function mapAuthError(error: unknown) {
     message.includes("too many")
   )
     return "Terlalu banyak percobaan. Tunggu beberapa menit lalu coba lagi.";
-  if (code === "validation_failed" || message.includes("invalid email"))
-    return "Periksa kembali alamat email.";
+  if (
+    code === "email_address_invalid" ||
+    code === "validation_failed" ||
+    message.includes("invalid email") ||
+    (message.includes("email address") && message.includes("invalid"))
+  )
+    return "Alamat email tidak bisa dipakai. Gunakan email aktif, misalnya email kampus atau Gmail.";
+  if (code === "email_address_not_authorized")
+    return "Email konfirmasi belum bisa dikirim ke alamat ini. Coba lagi nanti atau gunakan email lain.";
+  if (code === "signup_disabled" || code === "email_provider_disabled")
+    return "Pendaftaran akun sedang ditutup.";
   if (message.includes("failed to fetch") || message.includes("network"))
     return "Gagal terhubung ke server akun. Periksa koneksi atau konfigurasi Supabase.";
-  return rawMessage
-    ? `Akun belum berhasil diproses (${rawMessage}).`
-    : "Akun belum berhasil diproses. Periksa kembali data lalu coba lagi.";
+  if (status >= 500) return "Server akun sedang bermasalah. Coba lagi beberapa menit lagi.";
+  return `Akun belum berhasil diproses. Coba lagi sebentar lagi${code ? ` (kode: ${code})` : ""}.`;
 }

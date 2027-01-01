@@ -7,7 +7,11 @@ import { MainLoading, PageFrame, type MainView } from "./PageFrame";
 import TodayView from "./TodayView";
 import { loadMainData, type MainData } from "@/features/main/data";
 import { persistAdaptedPlan, saveWeeklyEvaluation } from "@/app/actions/adaption";
-import { adaptStudyPlan, type WeeklyEvaluation } from "@/features/planning/adaption";
+import {
+  adaptStudyPlan,
+  describePlanChange,
+  type WeeklyEvaluation,
+} from "@/features/planning/adaption";
 import { dateInTimeZone, weekStart } from "@/lib/date";
 import PlanView from "./PlanView";
 import ProfileView from "@/features/profile/ProfileView";
@@ -70,7 +74,7 @@ export default function MainExperience({ view }: { view: MainView }) {
     );
 
     let nextPlan = currentPlan;
-    let sourceLabel = "LLM";
+    let sourceLabel = "AI";
 
     try {
       const res = await fetch("/api/ai/schedule", {
@@ -92,12 +96,13 @@ export default function MainExperience({ view }: { view: MainView }) {
           preservedSessions: historical,
           capacityMultiplier: loadFactor,
           adaptationNote,
+          ...(evaluation.courseId ? { focusCourseId: evaluation.courseId } : {}),
         }),
       });
       const body = await res.json();
       if (!res.ok || !body.ok) throw new Error("API gagal");
 
-      if (body.source !== "llm") sourceLabel = "mesin cadangan";
+      if (body.source !== "llm") sourceLabel = "sistem cadangan";
       nextPlan = {
         ...body.plan,
         id: `plan-${today}-evaluasi`,
@@ -121,7 +126,7 @@ export default function MainExperience({ view }: { view: MainView }) {
         evaluation,
       });
       nextPlan = fallback.plan;
-      sourceLabel = "mesin cadangan";
+      sourceLabel = "sistem cadangan";
     }
 
     const persisted = await persistAdaptedPlan({
@@ -139,7 +144,10 @@ export default function MainExperience({ view }: { view: MainView }) {
 
     return {
       ok: true,
-      message: `Jadwalmu diperbarui oleh ${sourceLabel} berdasarkan evaluasi mingguan.`,
+      message: [
+        `Jadwalmu diperbarui oleh ${sourceLabel}.`,
+        describePlanChange(currentPlan.sessions, nextPlan.sessions, activeData.setup.courses, today),
+      ].join(" "),
     };
   }
 
